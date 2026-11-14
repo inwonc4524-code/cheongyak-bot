@@ -1,0 +1,493 @@
+"""
+신혼부부 청약 알림 봇
+- 청약홈(민영·공공 아파트, 신혼희망타운), LH청약플러스, SH(서울주거포털) 공고를 확인해서
+  서울·경기 + 신혼부부에게 맞는 새 공고를 휴대폰(ntfy 앱)으로 알려줍니다.
+- 특별공급 접수 전날 / 접수 당일 / 마감 날에 한 번 더 알려줍니다.
+
+실행:  python bot.py          (보통 실행)
+       python bot.py --test   (연결 점검: 시험 알림 + 사이트별 상태 보고)
+"""
+
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+import requests
+from bs4 import BeautifulSoup
+
+# ───────────────────────── 기본 설정 ─────────────────────────
+KST = dt.timezone(dt.timedelta(hours=9))
+NOW = dt.datetime.now(KST)
+TODAY = NOW.date()
+BASE = Path(__file__).resolve().parent
+STATE_FILE = BASE / "seen.json"
+SETTINGS = json.loads((BASE / "settings.json").read_text(encoding="utf-8"))
+
+API_KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
+TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
+TEST_MODE = "--test" in sys.argv
+
+REGIONS = SETTINGS.get("지역", ["서울", "경기"])
+PRICE_LIMIT = int(SETTINGS.get("대출쿠폰_분양가_상한_만원", 60000))
+AREA_LIMIT = float(SETTINGS.get("대출쿠폰_전용면적_상한_m2", 85))
+LOAN_STATUS = SETTINGS.get("청년주택드림대출_은행확인", "확인 필요")
+MAX_PUSH = int(SETTINGS.get("한번에_보낼_최대_알림수", 10))
+STRONG_WORDS = SETTINGS.get("꼭_포함할_단어", [])
+GOOD_WORDS = SETTINGS.get("포함할_단어", [])
+BAD_WORDS = SETTINGS.get("뺄_단어", [])
+
+HEADERS = {"User-Agent": "Mozilla/5.0 (cheongyak-alert-bot)"}
+TIMEOUT = 30
+
+
+# ───────────────────────── 작은 도구들 ─────────────────────────
+def get(d, *keys, default=""):
+    """대소문자 상관없이 여러 후보 이름 중 값이 있는 첫 번째를 돌려줌."""
+    lower = {str(k).lower(): v for k, v in d.items()}
+    for k in keys:
+        v = lower.get(k.lower())
+        if v not in (None, "", "-"):
+            return v
+    return default
+
+
+def parse_date(s):
+    if not s:
+        return None
+    digits = re.sub(r"\D", "", str(s))[:8]
+    if len(digits) != 8:
+        return None
+    try:
+        return dt.date(int(digits[:4]), int(digits[4:6]), int(digits[6:8]))
+    except ValueError:
+        return None
+
+
+def md(d):
+    """날짜를 '11/20(목)' 처럼 보기 쉽게."""
+    if not d:
+        return "?"
+    return f"{d.month}/{d.day}({'월화수목금토일'[d.weekday()]})"
+
+
+def short_id(text):
+    return hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
+
+
+def region_ok(*texts):
+    joined = " ".join(str(t) for t in texts if t)
+    return any(r in joined for r in REGIONS)
+
+
+def keyword_ok(title, always_keep=False):
+    """신혼부부에게 맞는 공고인지 단어로 판단."""
+    if any(w in title for w in STRONG_WORDS):
+        return True
+    if any(w in title for w in BAD_WORDS):
+        return False
+    if always_keep:
+        return True
+    return any(w in title for w in GOOD_WORDS)
+
+
+# ───────────────────────── 저장 상태 ─────────────────────────
+def load_state():
+    if STATE_FILE.exists():
+        try:
+            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    return {"initialized": False, "seen": {}, "tracked": {}, "reminded": {}, "warned": {}}
+
+
+def save_state(state):
+    # 너무 오래된 기록은 정리 (파일이 커지지 않게)
+    cutoff = (TODAY - dt.timedelta(days=200)).isoformat()
+    state["seen"] = {k: v for k, v in state["seen"].items() if v >= cutoff}
+    state["reminded"] = {k: v for k, v in state["reminded"].items() if v >= cutoff}
+    state["warned"] = {k: v for k, v in state.get("warned", {}).items() if v >= cutoff}
+    state["tracked"] = {
+        k: v for k, v in state["tracked"].items()
+        if (parse_date(v.get("end")) or TODAY) >= TODAY - dt.timedelta(days=3)
+    }
+    state["last_run"] = NOW.isoformat(timespec="minutes")
+    STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+# ───────────────────────── 휴대폰 알림 (ntfy) ─────────────────────────
+def notify(title, message, click=None, tags=None, priority=3):
+    print("\n=== 알림 ===\n" + title + "\n" + message + (f"\n링크: {click}" if click else ""))
+    if not TOPIC:
+        print("(NTFY_TOPIC 이 없어서 실제로 보내지는 않았어요)")
+        return
+    body = {"topic": TOPIC, "title": title, "message": message, "priority": priority}
+    if click:
+        body["click"] = click
+    if tags:
+        body["tags"] = tags
+    try:
+        requests.post("https://ntfy.sh", json=body, timeout=20).raise_for_status()
+    except requests.RequestException as e:
+        print("알림 보내기 실패:", e)
+
+
+# ───────────────────────── 1) 청약홈 ─────────────────────────
+ODCLOUD = "https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1/"
+
+
+def applyhome_models(house_no):
+    """주택형별 정보: 신혼부부 세대수, 6억 이하·85㎡ 이하 집이 있는지."""
+    params = {"page": 1, "perPage": 100, "serviceKey": API_KEY,
+              "cond[HOUSE_MANAGE_NO::EQ]": house_no}
+    r = requests.get(ODCLOUD + "getAPTLttotPblancMdl", params=params, headers=HEADERS, timeout=TIMEOUT)
+    r.raise_for_status()
+    rows = r.json().get("data", [])
+    newlywed, cheap = 0, []
+    min_price = None
+    for m in rows:
+        try:
+            newlywed += int(float(get(m, "NWWDS_HSHLDCO", default=0) or 0))
+        except ValueError:
+            pass
+        area_txt = str(get(m, "SUPLY_AR", "HOUSE_TY"))
+        m_area = re.match(r"\s*0*(\d+(?:\.\d+)?)", str(get(m, "HOUSE_TY")) or area_txt)
+        try:
+            price = int(float(str(get(m, "LTTOT_TOP_AMOUNT", default=0)).replace(",", "") or 0))
+        except ValueError:
+            price = 0
+        area = float(m_area.group(1)) if m_area else None
+        if price:
+            min_price = price if min_price is None else min(min_price, price)
+        if price and price <= PRICE_LIMIT and area and area <= AREA_LIMIT:
+            cheap.append(f"{area:g}㎡ {price/10000:.1f}억")
+    return {"newlywed": newlywed, "cheap": cheap, "min_price": min_price, "models": len(rows)}
+
+
+def fetch_applyhome():
+    out = []
+    start = (TODAY - dt.timedelta(days=45)).isoformat()
+    for region in REGIONS:
+        params = {"page": 1, "perPage": 200, "serviceKey": API_KEY,
+                  "cond[SUBSCRPT_AREA_CODE_NM::EQ]": region,
+                  "cond[RCRIT_PBLANC_DE::GTE]": start}
+        r = requests.get(ODCLOUD + "getAPTLttotPblancDetail", params=params, headers=HEADERS, timeout=TIMEOUT)
+        r.raise_for_status()
+        for it in r.json().get("data", []):
+            house_no = str(get(it, "HOUSE_MANAGE_NO"))
+            pblanc_no = str(get(it, "PBLANC_NO"))
+            sp_start = parse_date(get(it, "SPSPLY_RCEPT_BGNDE"))
+            sp_end = parse_date(get(it, "SPSPLY_RCEPT_ENDDE"))
+            gen_end = parse_date(get(it, "RCEPT_ENDDE", "GNRL_RNK1_CRSPAREA_ENDDE"))
+            end = max([d for d in (sp_end, gen_end) if d], default=None)
+            if end and end < TODAY:
+                continue  # 이미 끝난 공고
+            url = get(it, "PBLANC_URL") or (
+                "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do"
+                f"?houseManageNo={house_no}&pblancNo={pblanc_no}")
+            kind = get(it, "HOUSE_DTL_SECD_NM", "HOUSE_SECD_NM", default="아파트")
+            out.append({
+                "id": f"AH-{house_no}-{pblanc_no}",
+                "source": "청약홈",
+                "title": str(get(it, "HOUSE_NM", default="(이름 없음)")),
+                "region": region,
+                "address": str(get(it, "HSSPLY_ADRES")),
+                "kind": "공공(국민)주택" if "국민" in str(kind) else ("민영 아파트" if "민영" in str(kind) else str(kind)),
+                "sp_start": sp_start, "sp_end": sp_end, "end": end,
+                "winner": parse_date(get(it, "PRZWNER_PRESNATN_DE")),
+                "url": url, "house_no": house_no, "has_special": bool(sp_start),
+            })
+    return out
+
+
+# ───────────────────────── 2) LH청약플러스 ─────────────────────────
+LH_URL = "http://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"
+LH_TYPES = {"05": "분양주택", "39": "신혼희망타운", "06": "임대주택", "13": "주거복지"}
+
+
+def walk_rows(obj):
+    """LH 응답 안에서 공고(PAN_ID 가 있는 칸)를 모두 찾아냄."""
+    if isinstance(obj, dict):
+        if any(k.upper() == "PAN_ID" for k in obj):
+            yield obj
+        for v in obj.values():
+            yield from walk_rows(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from walk_rows(v)
+
+
+def lh_request(params):
+    variants = [
+        {},
+        {"PAN_ST_DT": (TODAY - dt.timedelta(days=60)).strftime("%Y%m%d"), "PAN_ED_DT": TODAY.strftime("%Y%m%d")},
+        {"PAN_ST_DT": (TODAY - dt.timedelta(days=60)).strftime("%Y.%m.%d"), "PAN_ED_DT": TODAY.strftime("%Y.%m.%d")},
+    ]
+    last_err = None
+    for extra in variants:
+        try:
+            r = requests.get(LH_URL, params={**params, **extra}, headers=HEADERS, timeout=TIMEOUT)
+            r.raise_for_status()
+            rows = list(walk_rows(r.json()))
+            if rows:
+                return rows
+        except (requests.RequestException, ValueError) as e:
+            last_err = e
+    if last_err:
+        raise last_err
+    return []
+
+
+def fetch_lh():
+    out, seen_ids = [], set()
+    for upp, upp_name in LH_TYPES.items():
+        for status in ("공고중", "접수중"):
+            params = {"serviceKey": API_KEY, "PG_SZ": 100, "PAGE": 1,
+                      "UPP_AIS_TP_CD": upp, "PAN_SS": status}
+            for it in lh_request(params):
+                pan_id = str(get(it, "PAN_ID"))
+                if not pan_id or pan_id in seen_ids:
+                    continue
+                title = str(get(it, "PAN_NM"))
+                area = str(get(it, "CNP_CD_NM"))
+                if not region_ok(area, title):
+                    continue
+                if not keyword_ok(title, always_keep=upp in ("05", "39")):
+                    continue
+                end = parse_date(get(it, "CLSG_DT"))
+                if end and end < TODAY:
+                    continue
+                seen_ids.add(pan_id)
+                url = get(it, "DTL_URL", "DTL_URL_MOB") or (
+                    "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do"
+                    f"?panId={pan_id}&ccrCnntSysDsCd={get(it, 'CCR_CNNT_SYS_DS_CD')}"
+                    f"&uppAisTpCd={upp}&aisTpCd={get(it, 'AIS_TP_CD')}")
+                out.append({
+                    "id": f"LH-{pan_id}",
+                    "source": "LH청약플러스",
+                    "title": title,
+                    "region": area,
+                    "address": "",
+                    "kind": str(get(it, "AIS_TP_CD_NM", "UPP_AIS_TP_NM", default=upp_name)),
+                    "sp_start": None, "sp_end": None, "end": end,
+                    "posted": parse_date(get(it, "PAN_NT_ST_DT", "PAN_DT")),
+                    "url": url,
+                })
+    return out
+
+
+# ───────────────────────── 3) SH (서울주거포털) ─────────────────────────
+SH_PAGES = {
+    "SH 임대": "https://housing.seoul.go.kr/site/main/sh/publicLease/list",
+    "SH 분양": "https://housing.seoul.go.kr/site/main/sh/publicSale/list",
+}
+
+
+def fetch_sh():
+    if "서울" not in REGIONS:
+        return []
+    out, errors = [], []
+    for label, page_url in SH_PAGES.items():
+        try:
+            r = requests.get(page_url, headers=HEADERS, timeout=TIMEOUT)
+            r.raise_for_status()
+        except requests.RequestException as e:
+            errors.append(f"{label}: {e}")
+            continue
+        soup = BeautifulSoup(r.text, "html.parser")
+        for tr in soup.select("tr"):
+            tds = tr.find_all("td")
+            if len(tds) < 4:
+                continue
+            texts = [td.get_text(" ", strip=True) for td in tds]
+            row_text = " ".join(texts)
+            if "모집중" not in row_text:
+                continue
+            title = max(texts, key=len)
+            kind = texts[1] if len(texts) > 1 else ""
+            if not keyword_ok(title + " " + kind, always_keep=(label == "SH 분양")):
+                continue
+            dates = [parse_date(t) for t in texts if re.fullmatch(r"\d{4}-\d{2}-\d{2}", t)]
+            link = None
+            for a in tr.find_all("a", href=True):
+                href = a["href"]
+                if href.startswith("javascript"):
+                    continue
+                link = requests.compat.urljoin(page_url, href)
+                if "바로가기" in a.get_text():
+                    break
+            out.append({
+                "id": f"SH-{short_id(title)}",
+                "source": label,
+                "title": title,
+                "region": "서울",
+                "address": "",
+                "kind": kind,
+                "sp_start": None, "sp_end": None, "end": None,
+                "posted": dates[0] if dates else None,
+                "url": link or page_url,
+            })
+    if errors and not out:
+        raise RuntimeError("; ".join(errors))
+    return out
+
+
+# ───────────────────────── 알림 문장 만들기 ─────────────────────────
+def loan_line(info):
+    if not info or not info.get("cheap"):
+        return None
+    note = {"확인 완료": "쓸 수 있어요 ✅",
+            "해당 안 됨": "(은행 확인 결과 해당 안 됨)"}.get(LOAN_STATUS, "(은행 확인 필요)")
+    return f"⭐ 대출쿠폰 가능한 집: {', '.join(info['cheap'][:3])} → 청년주택드림대출 {note}"
+
+
+def build_message(n, info=None):
+    lines = [f"🏠 {n['title']}"]
+    if n.get("address"):
+        lines.append(f"📍 {n['address']}")
+    lines.append(f"🏷️ {n['kind']} · {n['source']}")
+    if info:
+        if info.get("newlywed"):
+            lines.append(f"💑 신혼부부 특별공급: {info['newlywed']}세대")
+        if info.get("min_price"):
+            lines.append(f"💰 가장 싼 집: 약 {info['min_price']/10000:.1f}억")
+    if n.get("sp_start"):
+        lines.append(f"📅 특별공급 접수: {md(n['sp_start'])} ~ {md(n.get('sp_end') or n['sp_start'])}")
+    elif n.get("end"):
+        lines.append(f"📅 마감: {md(n['end'])}")
+    if n.get("winner"):
+        lines.append(f"🎉 당첨 발표: {md(n['winner'])}")
+    ll = loan_line(info)
+    if ll:
+        lines.append(ll)
+    lines.append("👉 알림을 누르면 공고가 열려요")
+    return "\n".join(lines)
+
+
+def is_star(info):
+    return bool(info and info.get("cheap"))
+
+
+# ───────────────────────── 날짜 다시 알려주기 ─────────────────────────
+def send_reminders(state):
+    tomorrow = TODAY + dt.timedelta(days=1)
+    for nid, t in state["tracked"].items():
+        checks = [
+            ("sp_eve", parse_date(t.get("sp_start")), tomorrow, "⏰ 내일 특별공급 접수 시작!"),
+            ("sp_day", parse_date(t.get("sp_start")), TODAY, "🔔 오늘 특별공급 접수일이에요!"),
+            ("end_day", parse_date(t.get("end")), TODAY, "⚠️ 오늘 마감이에요!"),
+        ]
+        for kind, date, when, title in checks:
+            key = f"{nid}:{kind}"
+            if date and date == when and key not in state["reminded"]:
+                if kind == "end_day" and t.get("sp_start") and parse_date(t.get("sp_end")) != date:
+                    continue  # 일반공급 마감은 신혼부부에게 덜 중요해서 생략
+                notify(title, f"🏠 {t['title']}\n📅 {md(date)}\n👉 눌러서 공고 보기",
+                       click=t.get("url"), tags=["alarm_clock"], priority=4)
+                state["reminded"][key] = TODAY.isoformat()
+
+
+# ───────────────────────── 메인 ─────────────────────────
+def main():
+    state = load_state()
+    if not API_KEY:
+        print("DATA_GO_KR_KEY 가 없어요. 청약홈·LH는 건너뛰어요.")
+
+    sources = {
+        "청약홈": fetch_applyhome if API_KEY else None,
+        "LH청약플러스": fetch_lh if API_KEY else None,
+        "SH(서울주거포털)": fetch_sh,
+    }
+    results, status = [], {}
+    for name, fn in sources.items():
+        if fn is None:
+            status[name] = "⏭️ 키 없음"
+            continue
+        try:
+            items = fn()
+            results.extend(items)
+            status[name] = f"✅ {len(items)}건"
+        except Exception as e:  # 한 사이트가 고장 나도 나머지는 계속
+            status[name] = f"❌ {type(e).__name__}: {str(e)[:120]}"
+    print("사이트 상태:", status)
+
+    # 새 공고 고르기
+    new_items = [n for n in results if n["id"] not in state["seen"]]
+    infos = {}
+    for n in new_items:
+        if n["source"] == "청약홈":
+            try:
+                infos[n["id"]] = applyhome_models(n["house_no"])
+            except Exception as e:
+                print("주택형 정보 실패:", n["title"], e)
+
+    # 신혼 특별공급이 확실히 없는 청약홈 공고는 빼기
+    def wanted(n):
+        if n["source"] != "청약홈":
+            return True
+        info = infos.get(n["id"])
+        if info and info["models"] and info["newlywed"] == 0:
+            return False
+        return n["has_special"] or info is None
+    picked = [n for n in new_items if wanted(n)]
+    picked.sort(key=lambda n: (not is_star(infos.get(n["id"])), n.get("sp_start") or n.get("end") or dt.date.max))
+
+    if TEST_MODE:
+        notify("🧪 청약 봇 연결 점검",
+               "휴대폰 알림이 잘 와요!\n\n" + "\n".join(f"{k}: {v}" for k, v in status.items())
+               + f"\n\n지금 조건에 맞는 진행 중 공고: {len(picked)}건",
+               tags=["white_check_mark"])
+
+    if not state.get("initialized"):
+        # 처음 실행: 지금 진행 중인 공고를 한 번에 요약
+        lines = []
+        for n in picked[:15]:
+            star = "⭐" if is_star(infos.get(n["id"])) else "•"
+            when = md(n.get("sp_start") or n.get("end")) if (n.get("sp_start") or n.get("end")) else ""
+            lines.append(f"{star} [{n['region'][:2]}] {n['title'][:28]} {when}")
+        more = f"\n…외 {len(picked) - 15}건" if len(picked) > 15 else ""
+        notify("🏠 청약 봇 시작! 지금 진행 중인 공고",
+               ("\n".join(lines) + more) if lines else "지금은 조건에 맞는 진행 중 공고가 없어요. 새로 올라오면 바로 알려드릴게요!",
+               click="https://www.applyhome.co.kr", tags=["house"])
+        state["initialized"] = True
+    else:
+        for n in picked[:MAX_PUSH]:
+            info = infos.get(n["id"])
+            star = " ⭐" if is_star(info) else ""
+            notify(f"🆕 새 청약 공고 [{n['region'][:2]}]{star}", build_message(n, info),
+                   click=n["url"], tags=["house"], priority=4 if star else 3)
+        if len(picked) > MAX_PUSH:
+            rest = picked[MAX_PUSH:]
+            notify(f"📋 새 공고 {len(rest)}건 더 있어요",
+                   "\n".join(f"• {n['title'][:30]}" for n in rest[:20]), tags=["house"])
+
+    # 기록 남기기
+    for n in new_items:
+        state["seen"][n["id"]] = TODAY.isoformat()
+    for n in picked:
+        if n.get("sp_start") or n.get("end"):
+            state["tracked"][n["id"]] = {
+                "title": n["title"], "url": n["url"],
+                "sp_start": n["sp_start"].isoformat() if n.get("sp_start") else None,
+                "sp_end": n["sp_end"].isoformat() if n.get("sp_end") else None,
+                "end": n["end"].isoformat() if n.get("end") else None,
+            }
+
+    send_reminders(state)
+
+    # 사이트 고장 경고 (하루 한 번만)
+    broken = {k: v for k, v in status.items() if v.startswith("❌")}
+    warn_key = TODAY.isoformat()
+    if broken and state.setdefault("warned", {}).get("last") != warn_key:
+        notify("🛠️ 청약 봇 점검 필요", "아래 사이트를 못 읽었어요. Claude에게 이 메시지를 보여주세요.\n\n"
+               + "\n".join(f"{k}: {v}" for k, v in broken.items()), tags=["warning"], priority=2)
+        state["warned"]["last"] = warn_key
+
+    save_state(state)
+
+
+if __name__ == "__main__":
+    main()

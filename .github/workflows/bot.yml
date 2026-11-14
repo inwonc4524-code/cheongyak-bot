@@ -1,0 +1,52 @@
+name: 청약 알림 봇
+
+on:
+  schedule:
+    # 한국 시간 아침 8:17, 저녁 6:17 (UTC 기준으로 적어야 해서 9시간 빼서 적었어요)
+    - cron: "17 23 * * *"
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "연결 점검 알림 보내기"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cheongyak-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 필요한 도구 설치
+        run: pip install -r requirements.txt
+
+      - name: 봇 실행
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.test }}" = "true" ]; then
+            python bot.py --test
+          else
+            python bot.py
+          fi
+
+      - name: 본 공고 기록 저장
+        run: |
+          git config user.name "cheongyak-bot"
+          git config user.email "cheongyak-bot@users.noreply.github.com"
+          git add seen.json
+          git diff --cached --quiet || git commit -m "본 공고 기록 업데이트"
+          git push
