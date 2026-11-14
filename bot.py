@@ -291,10 +291,13 @@ SH_PAGES = {
 }
 
 
+SH_DIAG = ""
+
+
 def fetch_sh():
     if "서울" not in REGIONS:
         return []
-    out, errors = [], []
+    out, errors, table_rows, active_rows = [], [], 0, 0
     for label, page_url in SH_PAGES.items():
         try:
             r = requests.get(page_url, headers=HEADERS, timeout=TIMEOUT)
@@ -309,8 +312,10 @@ def fetch_sh():
                 continue
             texts = [td.get_text(" ", strip=True) for td in tds]
             row_text = " ".join(texts)
+            table_rows += 1
             if "모집중" not in row_text:
                 continue
+            active_rows += 1
             title = max(texts, key=len)
             kind = texts[1] if len(texts) > 1 else ""
             if not keyword_ok(title + " " + kind, always_keep=(label == "SH 분양")):
@@ -335,8 +340,13 @@ def fetch_sh():
                 "posted": dates[0] if dates else None,
                 "url": link or page_url,
             })
+    global SH_DIAG
+    SH_DIAG = f"(표 {table_rows}줄 · 모집중 {active_rows}줄)"
+    print("SH:", SH_DIAG, f"신혼부부용 {len(out)}건")
     if errors and not out:
         raise RuntimeError("; ".join(errors))
+    if table_rows == 0:
+        raise RuntimeError(f"페이지는 열렸는데 공고 표를 못 찾았어요 (받은 글자 수 {len(r.text)})")
     return out
 
 
@@ -414,7 +424,7 @@ def main():
         try:
             items = fn()
             results.extend(items)
-            status[name] = f"✅ {len(items)}건"
+            status[name] = f"✅ {len(items)}건" + (f" {SH_DIAG}" if name.startswith("SH") else "")
         except Exception as e:  # 한 사이트가 고장 나도 나머지는 계속
             status[name] = f"❌ {type(e).__name__}: {str(e)[:120]}"
     print("사이트 상태:", status)
