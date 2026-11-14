@@ -1,0 +1,166 @@
+{
+ "initialized": true,
+ "seen": {
+  "AH-2026000560-2026000560": "2026-11-14",
+  "AH-2026000505-2026000505": "2026-11-14",
+  "AH-2026000497-2026000497": "2026-11-14",
+  "AH-2026000576-2026000576": "2026-11-14",
+  "AH-2026000457-2026000457": "2026-11-14",
+  "AH-2026820015-2026820015": "2026-11-14",
+  "AH-2026000557-2026000557": "2026-11-14",
+  "AH-2026000553-2026000553": "2026-11-14",
+  "AH-2026820013-2026820013": "2026-11-14",
+  "AH-2026000533-2026000533": "2026-11-14",
+  "AH-2026000531-2026000531": "2026-11-14",
+  "LH-0000061211": "2026-11-14",
+  "LH-2015122300021027": "2026-11-14",
+  "LH-2015122300021009": "2026-11-14",
+  "LH-2015122300021015": "2026-11-14",
+  "LH-0000061205": "2026-11-14",
+  "LH-0000061195": "2026-11-14",
+  "LH-0000061204": "2026-11-14",
+  "LH-0000061189": "2026-11-14",
+  "LH-0000061206": "2026-11-14",
+  "LH-2015122300020973": "2026-11-14",
+  "LH-2015122300020996": "2026-11-14",
+  "LH-2015122300021004": "2026-11-14"
+ },
+ "tracked": {
+  "AH-2026000497-2026000497": {
+   "title": "중화역 라온프라이빗 센트로",
+   "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000497&pblancNo=2026000497",
+   "sp_start": "2026-11-16",
+   "sp_end": "2026-11-16",
+   "end": "2026-11-19"
+  },
+  "AH-2026000557-2026000557": {
+   "title": "제일풍경채 광주 포에듀",
+   "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000557&pblancNo=2026000557",
+   "sp_start": "2026-11-16",
+   "sp_end": "2026-11-16",
+   "end": "2026-11-18"
+  },
+  "AH-2026000553-2026000553": {
+   "title": "의정부역 펠리스타워 양우내안애",
+   "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000553&pblancNo=2026000553",
+   "sp_start": "2026-11-16",
+   "sp_end": "2026-11-16",
+   "end": "2026-11-18"
+  },
+  "LH-0000061206": {
+   "title": "[정정공고]평택시.안성시 지역 10년 공공임대주택[리츠] 예비입주자 모집공고(2026.11.05)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061206&ccrCnntSysDsCd=02&uppAisTpCd=06&aisTpCd=08&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-16"
+  },
+  "LH-0000061195": {
+   "title": "[정정공고]시흥거모 S-1블록 공공분양주택 입주자모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061195&ccrCnntSysDsCd=02&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-17"
+  },
+  "LH-2015122300020996": {
+   "title": "연천전곡1단지 국민임대주택 예비입주자 모집공고(2026.11.05.)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300020996&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=07&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-17"
+  },
+  "LH-2015122300021004": {
+   "title": "파주시 중소기업체 기관공급(행복주택)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021004&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=10&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-17"
+  },
+  "LH-0000061205": {
+   "title": "[정정공고]안산신길2 B-1블록 공공분양주택 입주자 모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061205&ccrCnntSysDsCd=02&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-18"
+  },
+  "AH-2026000560-2026000560": {
+   "title": "해링턴 플레이스 문래",
+   "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000560&pblancNo=2026000560",
+   "sp_start": "2026-11-23",
+   "sp_end": "2026-11-23",
+   "end": "2026-11-26"
+  },
+  "AH-2026000576-2026000576": {
+   "title": "아르뮤제자이",
+   "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000576&pblancNo=2026000576",
+   "sp_start": "2026-11-23",
+   "sp_end": "2026-11-23",
+   "end": "2026-11-25"
+  },
+  "AH-2026000457-2026000457": {
+   "title": "부천대장 하우스토리 디센트(부천대장지구 A2BL) 공공분양주택",
+   "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000457&pblancNo=2026000457",
+   "sp_start": "2026-11-23",
+   "sp_end": "2026-11-23",
+   "end": "2026-11-25"
+  },
+  "LH-2015122300021027": {
+   "title": "[정정공고]경기남부권(수원 광교) 공가세대 일반매각 공고(무순위, 무주택세대구성원)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021027&ccrCnntSysDsCd=03&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-24"
+  },
+  "LH-2015122300021009": {
+   "title": "경기남부권(수원·용인 광교) 공가세대 일반매각 공고(무순위, 유주택자 가능)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021009&ccrCnntSysDsCd=03&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-24"
+  },
+  "LH-2015122300021015": {
+   "title": "경기남부권(안성 동인힐타운) 다세대주택 공가세대 일반매각 공고(무순위, 무주택세대구성원)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021015&ccrCnntSysDsCd=03&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-24"
+  },
+  "LH-0000061189": {
+   "title": "안산신길2 A-6블록 신혼희망타운(공공분양) 입주자모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061189&ccrCnntSysDsCd=02&uppAisTpCd=39&aisTpCd=39&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-24"
+  },
+  "AH-2026000505-2026000505": {
+   "title": "경희궁 에피트",
+   "url": "https://www.applyhome.co.kr/ai/aia/selectAPTLttotPblancDetail.do?houseManageNo=2026000505&pblancNo=2026000505",
+   "sp_start": "2026-11-25",
+   "sp_end": "2026-11-25",
+   "end": "2026-11-30"
+  },
+  "LH-0000061204": {
+   "title": "시흥 거모 아테라(시흥거모 A-6BL) 신혼희망타운(공공분양) 입주자모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061204&ccrCnntSysDsCd=02&uppAisTpCd=39&aisTpCd=39&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-27"
+  },
+  "LH-2015122300020973": {
+   "title": "평택시 평택송화 국민임대 예비입주자 모집공고(2026.11.05)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300020973&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=07&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-11-27"
+  },
+  "LH-0000061211": {
+   "title": "의정부우정 A-1블록 공공분양주택 잔여세대 추가입주자모집공고(순번추첨 동호지정)",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061211&ccrCnntSysDsCd=02&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-10"
+  }
+ },
+ "reminded": {},
+ "warned": {},
+ "last_run": "2026-11-14T19:30+09:00"
+}
