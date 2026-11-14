@@ -46,5 +46,11 @@
     "자립준비",
     "군인",
     "주차장"
-  ]
+  ],
+  "_다문화_설명": "다문화가족 특별공급 안내가 올라오는 게시판이에요. 주소지(서울 관악구) 기준이라 이사하면 바꿔야 해요.",
+  "다문화_게시판": {
+    "서울시 복지누리집": "https://news.seoul.go.kr/welfare/?s=%EB%8B%A4%EB%AC%B8%ED%99%94",
+    "관악구가족센터": "https://gwanak.familynet.or.kr/center/",
+    "관악구 다문화가족지원(다누리)": "https://gwanak.liveinkorea.kr"
+  }
 }

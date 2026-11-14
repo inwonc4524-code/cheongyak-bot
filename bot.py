@@ -111,6 +111,7 @@ def save_state(state):
     cutoff = (TODAY - dt.timedelta(days=200)).isoformat()
     state["seen"] = {k: v for k, v in state["seen"].items() if v >= cutoff}
     state["reminded"] = {k: v for k, v in state["reminded"].items() if v >= cutoff}
+    state["mc_seen"] = {k: v for k, v in state.get("mc_seen", {}).items() if v >= (TODAY - dt.timedelta(days=1000)).isoformat()}
     state["warned"] = {k: v for k, v in state.get("warned", {}).items() if v >= cutoff}
     state["tracked"] = {
         k: v for k, v in state["tracked"].items()
@@ -361,6 +362,42 @@ def fetch_sh():
     return out
 
 
+# ───────────────────────── 4) 다문화 특별공급 안내 게시판 ─────────────────────────
+MC_MAIN = ("다문화",)
+MC_HOUSING = ("특별공급", "기관추천", "특별분양", "분양", "국민주택", "주택공급")
+
+
+def fetch_multicultural():
+    """서울시·관악구 게시판에서 '다문화 + 특별공급' 글을 찾음."""
+    pages = SETTINGS.get("다문화_게시판", {})
+    found, ok, errors = [], 0, []
+    for label, page_url in pages.items():
+        try:
+            r = requests.get(page_url, headers=HEADERS, timeout=TIMEOUT)
+            r.raise_for_status()
+            if not r.encoding or r.encoding.lower() == "iso-8859-1":
+                r.encoding = r.apparent_encoding
+            html = r.text
+        except Exception as e:
+            errors.append(f"{label}: {type(e).__name__}")
+            continue
+        ok += 1
+        soup = BeautifulSoup(html, "html.parser")
+        for a in soup.find_all("a", href=True):
+            text = " ".join(a.get_text(" ", strip=True).split())
+            if len(text) < 6 or not any(w in text for w in MC_MAIN) or not any(w in text for w in MC_HOUSING):
+                continue
+            href = a["href"]
+            link = page_url if href.startswith(("javascript", "#")) else requests.compat.urljoin(page_url, href)
+            nid = f"MC-{short_id(text)}"
+            if all(f["id"] != nid for f in found):
+                found.append({"id": nid, "title": text[:80], "url": link, "board": label})
+    diag = f"게시판 {ok}/{len(pages)}곳 읽음" + (f" (못 읽음: {', '.join(errors)})" if errors else "")
+    if pages and ok == 0:
+        raise RuntimeError(diag)
+    return found, diag
+
+
 # ───────────────────────── 알림 문장 만들기 ─────────────────────────
 def loan_line(info):
     if not info or not info.get("cheap"):
@@ -442,6 +479,12 @@ def main():
             status[name] = f"✅ {len(items)}건" + (f" {SH_DIAG}" if name.startswith("SH") else "")
         except Exception as e:  # 한 사이트가 고장 나도 나머지는 계속
             status[name] = f"❌ {type(e).__name__}: {str(e)[:120]}"
+    mc_items = []
+    try:
+        mc_items, mc_diag = fetch_multicultural()
+        status["다문화 게시판"] = f"✅ {mc_diag}"
+    except Exception as e:
+        status["다문화 게시판"] = f"❌ {str(e)[:150]}"
     print("사이트 상태:", status)
 
     # 새 공고 고르기
@@ -510,6 +553,20 @@ def main():
                 "sp_end": n["sp_end"].isoformat() if n.get("sp_end") else None,
                 "end": n["end"].isoformat() if n.get("end") else None,
             }
+
+    # 다문화 특별공급 안내: 처음엔 조용히 기록만, 그 뒤 새 글이 보이면 알림
+    mc_seen = state.setdefault("mc_seen", {})
+    first_mc = not state.get("mc_initialized")
+    for it in mc_items:
+        if it["id"] in mc_seen:
+            continue
+        mc_seen[it["id"]] = TODAY.isoformat()
+        if not first_mc:
+            notify("🌏 다문화가족 특별공급 안내가 올라왔어요!",
+                   f"📋 {it['title']}\n\n🏛️ {it['board']}\n\n"
+                   "⚠️ 다문화 특공은 아파트 공고보다 먼저, 가족센터(관악구가족센터 02-883-9383)에 추천 신청을 해야 해요."
+                   "\n\n👉 눌러서 안내 보기", click=it["url"], tags=["earth_asia"], priority=5)
+    state["mc_initialized"] = True
 
     send_reminders(state)
 
