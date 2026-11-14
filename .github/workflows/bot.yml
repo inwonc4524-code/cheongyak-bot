@@ -53,5 +53,17 @@ jobs:
           git config user.name "cheongyak-bot"
           git config user.email "cheongyak-bot@users.noreply.github.com"
           git add seen.json
-          git diff --cached --quiet || git commit -m "본 공고 기록 업데이트"
-          git push
+          git diff --cached --quiet && exit 0
+          git commit -m "본 공고 기록 업데이트"
+          # 버튼을 연달아 눌러서 실행이 겹쳐도 기록이 저장되게
+          for i in 1 2 3; do
+            git push && exit 0
+            cp seen.json /tmp/seen.json
+            git fetch origin main
+            git reset --hard origin/main
+            cp /tmp/seen.json seen.json
+            git add seen.json
+            git commit -m "본 공고 기록 업데이트" || exit 0
+            sleep 3
+          done
+          exit 1
