@@ -152,11 +152,12 @@ def applyhome_models(house_no):
     r = requests.get(ODCLOUD + "getAPTLttotPblancMdl", params=params, headers=HEADERS, timeout=TIMEOUT)
     r.raise_for_status()
     rows = r.json().get("data", [])
-    newlywed, cheap = 0, []
+    newlywed, instt, cheap = 0, 0, []
     min_price = None
     for m in rows:
         try:
             newlywed += int(float(get(m, "NWWDS_HSHLDCO", default=0) or 0))
+            instt += int(float(get(m, "INSTT_RECOMEND_HSHLDCO", default=0) or 0))
         except ValueError:
             pass
         area_txt = str(get(m, "SUPLY_AR", "HOUSE_TY"))
@@ -170,7 +171,7 @@ def applyhome_models(house_no):
             min_price = price if min_price is None else min(min_price, price)
         if price and price <= PRICE_LIMIT and area and area <= AREA_LIMIT:
             cheap.append(f"{area:g}㎡ {price/10000:.1f}억")
-    return {"newlywed": newlywed, "cheap": cheap, "min_price": min_price, "models": len(rows)}
+    return {"newlywed": newlywed, "instt": instt, "cheap": cheap, "min_price": min_price, "models": len(rows)}
 
 
 def fetch_applyhome():
@@ -377,6 +378,8 @@ def build_message(n, info=None):
     if info:
         if info.get("newlywed"):
             lines.append(f"💑 신혼부부 특별공급: {info['newlywed']}세대")
+        if info.get("instt") and "공공" in str(n.get("kind")):
+            lines.append(f"🌏 기관추천 특별공급: {info['instt']}세대 (다문화가족 물량이 여기 들어 있을 수 있어요. 공고문 확인)")
         if info.get("min_price"):
             lines.append(f"💰 가장 싼 집: 약 {info['min_price']/10000:.1f}억")
     if n.get("sp_start"):
@@ -388,8 +391,10 @@ def build_message(n, info=None):
     ll = loan_line(info)
     if ll:
         lines.append(ll)
+    if "다문화" in n["title"]:
+        lines.insert(1, "🌏 다문화가족 대상 공고예요!")
     lines.append("👉 알림을 누르면 공고가 열려요")
-    return "\n".join(lines)
+    return "\n\n".join(lines)
 
 
 def is_star(info):
@@ -410,7 +415,7 @@ def send_reminders(state):
             if date and date == when and key not in state["reminded"]:
                 if kind == "end_day" and t.get("sp_start") and parse_date(t.get("sp_end")) != date:
                     continue  # 일반공급 마감은 신혼부부에게 덜 중요해서 생략
-                notify(title, f"🏠 {t['title']}\n📅 {md(date)}\n👉 눌러서 공고 보기",
+                notify(title, f"🏠 {t['title']}\n\n📅 {md(date)}\n\n👉 눌러서 공고 보기",
                        click=t.get("url"), tags=["alarm_clock"], priority=4)
                 state["reminded"][key] = TODAY.isoformat()
 
@@ -463,7 +468,7 @@ def main():
 
     if TEST_MODE:
         notify("🧪 청약 봇 연결 점검",
-               "휴대폰 알림이 잘 와요!\n\n" + "\n".join(f"{k}: {v}" for k, v in status.items())
+               "휴대폰 알림이 잘 와요!\n\n" + "\n\n".join(f"{k}: {v}" for k, v in status.items())
                + f"\n\n지금 진행 중인 신혼부부용 공고: {len(current)}건"
                + f"\n(그중 오늘 처음 본 새 공고: {len(picked)}건)",
                tags=["white_check_mark"])
@@ -477,7 +482,7 @@ def main():
         if len(items) > MAX_PUSH:
             rest = items[MAX_PUSH:]
             notify(f"📋 공고 {len(rest)}건 더 있어요",
-                   "\n".join(f"• {n['title'][:30]}" for n in rest[:25])
+                   "\n\n".join(f"• {n['title'][:30]}" for n in rest[:25])
                    + "\n\n링크와 함께 전부 받으려면 GitHub Actions에서 '목록 전체 다시 받기'를 체크하고 실행하세요.",
                    tags=["house"])
 
