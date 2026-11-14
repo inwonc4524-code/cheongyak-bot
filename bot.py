@@ -297,7 +297,7 @@ SH_DIAG = ""
 def fetch_sh():
     if "서울" not in REGIONS:
         return []
-    out, errors, table_rows, active_rows = [], [], 0, 0
+    out, errors, table_rows, active_rows, active_titles = [], [], 0, 0, []
     for label, page_url in SH_PAGES.items():
         try:
             r = requests.get(page_url, headers=HEADERS, timeout=TIMEOUT)
@@ -318,7 +318,8 @@ def fetch_sh():
             active_rows += 1
             title = max(texts, key=len)
             kind = texts[1] if len(texts) > 1 else ""
-            if not keyword_ok(title + " " + kind, always_keep=(label == "SH 분양")):
+            active_titles.append(title[:25])
+            if not keyword_ok(row_text, always_keep=(label == "SH 분양")):
                 continue
             dates = [parse_date(t) for t in texts if re.fullmatch(r"\d{4}-\d{2}-\d{2}", t)]
             link = None
@@ -341,7 +342,8 @@ def fetch_sh():
                 "url": link or page_url,
             })
     global SH_DIAG
-    SH_DIAG = f"(표 {table_rows}줄 · 모집중 {active_rows}줄)"
+    SH_DIAG = f"(표 {table_rows}줄 · 모집중 {active_rows}줄)" + (
+        "\n   모집중: " + " / ".join(active_titles[:5]) if active_titles else "")
     print("SH:", SH_DIAG, f"신혼부부용 {len(out)}건")
     if errors and not out:
         raise RuntimeError("; ".join(errors))
@@ -453,7 +455,8 @@ def main():
     if TEST_MODE:
         notify("🧪 청약 봇 연결 점검",
                "휴대폰 알림이 잘 와요!\n\n" + "\n".join(f"{k}: {v}" for k, v in status.items())
-               + f"\n\n지금 조건에 맞는 진행 중 공고: {len(picked)}건",
+               + f"\n\n지금 진행 중인 신혼부부용 공고: {len(results)}건"
+               + f"\n(그중 오늘 처음 본 새 공고: {len(picked)}건)",
                tags=["white_check_mark"])
 
     if not state.get("initialized"):
