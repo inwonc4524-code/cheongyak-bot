@@ -30,6 +30,7 @@ SETTINGS = json.loads((BASE / "settings.json").read_text(encoding="utf-8"))
 API_KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
 TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 TEST_MODE = "--test" in sys.argv
+LIST_ALL = "--list" in sys.argv
 NOTIFY_ERRORS = []
 
 REGIONS = SETTINGS.get("지역", ["서울", "경기"])
@@ -434,7 +435,7 @@ def main():
     # 새 공고 고르기
     new_items = [n for n in results if n["id"] not in state["seen"]]
     infos = {}
-    for n in new_items:
+    for n in (results if LIST_ALL or not state.get("initialized") else new_items):
         if n["source"] == "청약홈":
             try:
                 infos[n["id"]] = applyhome_models(n["house_no"])
@@ -449,38 +450,42 @@ def main():
         if info and info["models"] and info["newlywed"] == 0:
             return False
         return n["has_special"] or info is None
-    picked = [n for n in new_items if wanted(n)]
-    picked.sort(key=lambda n: (not is_star(infos.get(n["id"])), n.get("sp_start") or n.get("end") or dt.date.max))
+    order = lambda n: (not is_star(infos.get(n["id"])), n.get("sp_start") or n.get("end") or dt.date.max)
+    picked = sorted([n for n in new_items if wanted(n)], key=order)
+    current = sorted([n for n in results if wanted(n)], key=order)
 
     if TEST_MODE:
         notify("🧪 청약 봇 연결 점검",
                "휴대폰 알림이 잘 와요!\n\n" + "\n".join(f"{k}: {v}" for k, v in status.items())
-               + f"\n\n지금 진행 중인 신혼부부용 공고: {len(results)}건"
+               + f"\n\n지금 진행 중인 신혼부부용 공고: {len(current)}건"
                + f"\n(그중 오늘 처음 본 새 공고: {len(picked)}건)",
                tags=["white_check_mark"])
 
-    if not state.get("initialized"):
-        # 처음 실행: 지금 진행 중인 공고를 한 번에 요약
-        lines = []
-        for n in picked[:15]:
-            star = "⭐" if is_star(infos.get(n["id"])) else "•"
-            when = md(n.get("sp_start") or n.get("end")) if (n.get("sp_start") or n.get("end")) else ""
-            lines.append(f"{star} [{n['region'][:2]}] {n['title'][:28]} {when}")
-        more = f"\n…외 {len(picked) - 15}건" if len(picked) > 15 else ""
-        notify("🏠 청약 봇 시작! 지금 진행 중인 공고",
-               ("\n".join(lines) + more) if lines else "지금은 조건에 맞는 진행 중 공고가 없어요. 새로 올라오면 바로 알려드릴게요!",
-               click="https://www.applyhome.co.kr", tags=["house"])
-        state["initialized"] = True
-    else:
-        for n in picked[:MAX_PUSH]:
+    def push_each(items, header):
+        for n in items[:MAX_PUSH]:
             info = infos.get(n["id"])
             star = " ⭐" if is_star(info) else ""
-            notify(f"🆕 새 청약 공고 [{n['region'][:2]}]{star}", build_message(n, info),
+            notify(f"{header} [{n['region'][:2]}]{star}", build_message(n, info),
                    click=n["url"], tags=["house"], priority=4 if star else 3)
-        if len(picked) > MAX_PUSH:
-            rest = picked[MAX_PUSH:]
-            notify(f"📋 새 공고 {len(rest)}건 더 있어요",
-                   "\n".join(f"• {n['title'][:30]}" for n in rest[:20]), tags=["house"])
+        if len(items) > MAX_PUSH:
+            rest = items[MAX_PUSH:]
+            notify(f"📋 공고 {len(rest)}건 더 있어요",
+                   "\n".join(f"• {n['title'][:30]}" for n in rest[:25])
+                   + "\n\n링크와 함께 전부 받으려면 GitHub Actions에서 '목록 전체 다시 받기'를 체크하고 실행하세요.",
+                   tags=["house"])
+
+    if LIST_ALL:
+        notify("📋 지금 진행 중인 공고 전체", f"{len(current)}건을 하나씩 보내드릴게요. 알림을 누르면 그 공고가 열려요.", tags=["house"])
+        saved_max = MAX_PUSH
+        globals()["MAX_PUSH"] = 50
+        push_each(current, "📌 진행 중 공고")
+        globals()["MAX_PUSH"] = saved_max
+    elif not state.get("initialized"):
+        notify("🏠 청약 봇 시작!", f"지금 진행 중인 신혼부부용 공고 {len(current)}건을 하나씩 보내드릴게요.\n알림을 누르면 그 공고가 바로 열려요.", tags=["house"])
+        push_each(current, "📌 진행 중 공고")
+    else:
+        push_each(picked, "🆕 새 청약 공고")
+    state["initialized"] = True
 
     # 기록 남기기
     for n in new_items:

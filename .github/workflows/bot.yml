@@ -11,6 +11,10 @@ on:
         description: "연결 점검 알림 보내기"
         type: boolean
         default: true
+      list_all:
+        description: "진행 중인 공고 전체를 링크와 함께 다시 받기"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,11 +41,12 @@ jobs:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.test }}" = "true" ]; then
-            python bot.py --test
-          else
-            python bot.py
+          ARGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            [ "${{ inputs.test }}" = "true" ] && ARGS="$ARGS --test"
+            [ "${{ inputs.list_all }}" = "true" ] && ARGS="$ARGS --list"
           fi
+          python bot.py $ARGS
 
       - name: 본 공고 기록 저장
         run: |
