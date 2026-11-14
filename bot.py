@@ -30,6 +30,7 @@ SETTINGS = json.loads((BASE / "settings.json").read_text(encoding="utf-8"))
 API_KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
 TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
 TEST_MODE = "--test" in sys.argv
+NOTIFY_ERRORS = []
 
 REGIONS = SETTINGS.get("지역", ["서울", "경기"])
 PRICE_LIMIT = int(SETTINGS.get("대출쿠폰_분양가_상한_만원", 60000))
@@ -123,6 +124,7 @@ def notify(title, message, click=None, tags=None, priority=3):
     print("\n=== 알림 ===\n" + title + "\n" + message + (f"\n링크: {click}" if click else ""))
     if not TOPIC:
         print("(NTFY_TOPIC 이 없어서 실제로 보내지는 않았어요)")
+        NOTIFY_ERRORS.append("NTFY_TOPIC 비밀값이 비어 있어요 (Secrets 이름 확인)")
         return
     body = {"topic": TOPIC, "title": title, "message": message, "priority": priority}
     if click:
@@ -130,9 +132,12 @@ def notify(title, message, click=None, tags=None, priority=3):
     if tags:
         body["tags"] = tags
     try:
-        requests.post("https://ntfy.sh", json=body, timeout=20).raise_for_status()
+        r = requests.post("https://ntfy.sh", json=body, timeout=20)
+        print(f"ntfy 응답: {r.status_code} (채널 이름 길이 {len(TOPIC)}글자)")
+        r.raise_for_status()
     except requests.RequestException as e:
         print("알림 보내기 실패:", e)
+        NOTIFY_ERRORS.append(f"ntfy 전송 실패: {e}")
 
 
 # ───────────────────────── 1) 청약홈 ─────────────────────────
@@ -487,6 +492,10 @@ def main():
         state["warned"]["last"] = warn_key
 
     save_state(state)
+
+    if NOTIFY_ERRORS:
+        print("\n❌ 휴대폰 알림 문제:", *sorted(set(NOTIFY_ERRORS)), sep="\n- ")
+        sys.exit(1)  # GitHub Actions 에 빨간 X 로 보이게
 
 
 if __name__ == "__main__":
