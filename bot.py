@@ -288,6 +288,10 @@ def fetch_lh():
 # ───────────────────────── 3) SH (서울주거포털) ─────────────────────────
 SH_PAGES = {
     "SH 임대": "https://housing.seoul.go.kr/site/main/sh/publicLease/list",
+    "SH 임대(국민·공공임대)": "https://housing.seoul.go.kr/site/main/sh/publicLease/02/list",
+    "SH 임대(장기전세)": "https://housing.seoul.go.kr/site/main/sh/publicLease/03/list",
+    "SH 임대(매입임대)": "https://housing.seoul.go.kr/site/main/sh/publicLease/04/list",
+    "SH 임대(행복주택)": "https://housing.seoul.go.kr/site/main/sh/publicLease/07/list",
     "SH 분양": "https://housing.seoul.go.kr/site/main/sh/publicSale/list",
 }
 
@@ -319,7 +323,8 @@ def fetch_sh():
             active_rows += 1
             title = max(texts, key=len)
             kind = texts[1] if len(texts) > 1 else ""
-            active_titles.append(title[:25])
+            if title[:25] not in active_titles:
+                active_titles.append(title[:25])
             if not keyword_ok(row_text, always_keep=(label == "SH 분양")):
                 continue
             dates = [parse_date(t) for t in texts if re.fullmatch(r"\d{4}-\d{2}-\d{2}", t)]
@@ -331,6 +336,8 @@ def fetch_sh():
                 link = requests.compat.urljoin(page_url, href)
                 if "바로가기" in a.get_text():
                     break
+            if any(o["id"] == f"SH-{short_id(title)}" for o in out):
+                continue
             out.append({
                 "id": f"SH-{short_id(title)}",
                 "source": label,
