@@ -43,6 +43,11 @@ GOOD_WORDS = SETTINGS.get("포함할_단어", [])
 BAD_WORDS = SETTINGS.get("뺄_단어", [])
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (cheongyak-alert-bot)"}
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ko-KR,ko;q=0.9",
+}
 TIMEOUT = 30
 
 
@@ -228,6 +233,20 @@ def walk_rows(obj):
             yield from walk_rows(v)
 
 
+def lh_get(params):
+    """공공데이터포털이 가끔 30초 넘게 늦어서(2026-11-15 아침 ReadTimeout), 한 번 더 기다려 봐요.
+    https 주소로 먼저, 안 되면 예전 http 주소로."""
+    last_err = None
+    for url, timeout in ((LH_URL.replace("http://", "https://"), TIMEOUT), (LH_URL, 60)):
+        try:
+            r = requests.get(url, params=params, headers=HEADERS, timeout=timeout)
+            r.raise_for_status()
+            return r.json()
+        except (requests.RequestException, ValueError) as e:
+            last_err = e
+    raise last_err
+
+
 def lh_request(params):
     variants = [
         {},
@@ -237,11 +256,11 @@ def lh_request(params):
     last_err = None
     for extra in variants:
         try:
-            r = requests.get(LH_URL, params={**params, **extra}, headers=HEADERS, timeout=TIMEOUT)
-            r.raise_for_status()
-            rows = list(walk_rows(r.json()))
+            rows = list(walk_rows(lh_get({**params, **extra})))
             if rows:
                 return rows
+        except (requests.Timeout, requests.ConnectionError):
+            raise   # 서버가 늦거나 막힌 것 → 다른 날짜 방식으로 또 묻지 않고 바로 실패 (기다리는 시간이 너무 길어지지 않게)
         except (requests.RequestException, ValueError) as e:
             last_err = e
     if last_err:
@@ -249,13 +268,26 @@ def lh_request(params):
     return []
 
 
+LH_DIAG = ""
+
+
 def fetch_lh():
-    out, seen_ids = [], set()
+    """종류·상태별로 8번 물어봐요. 몇 번 실패해도 받은 것은 쓰고, 전부 실패할 때만 고장으로 알려요."""
+    global LH_DIAG
+    out, seen_ids, fails, calls = [], set(), [], 0
     for upp, upp_name in LH_TYPES.items():
         for status in ("공고중", "접수중"):
             params = {"serviceKey": API_KEY, "PG_SZ": 100, "PAGE": 1,
                       "UPP_AIS_TP_CD": upp, "PAN_SS": status}
-            for it in lh_request(params):
+            calls += 1
+            try:
+                rows = lh_request(params)
+            except (requests.RequestException, ValueError) as e:
+                fails.append(f"{upp_name}·{status}: {type(e).__name__}")
+                if len(fails) >= 3 and len(fails) == calls:   # 처음부터 3번 연속 실패 = 서버가 쉬는 중 → 그만 물어보기
+                    raise RuntimeError(f"서버 응답 없음 (3번 연속 실패) — {fails[0]}")
+                continue
+            for it in rows:
                 pan_id = str(get(it, "PAN_ID"))
                 if not pan_id or pan_id in seen_ids:
                     continue
@@ -284,6 +316,9 @@ def fetch_lh():
                     "posted": parse_date(get(it, "PAN_NT_ST_DT", "PAN_DT")),
                     "url": url,
                 })
+    LH_DIAG = f"(일부 못 읽음 {len(fails)}/{calls}: {', '.join(fails[:3])})" if fails else ""
+    if fails and len(fails) == calls:
+        raise RuntimeError(f"8번 모두 실패 — {fails[0]}")
     return out
 
 
@@ -373,13 +408,15 @@ def fetch_multicultural():
     found, ok, errors = [], 0, []
     for label, page_url in pages.items():
         try:
-            r = requests.get(page_url, headers=HEADERS, timeout=TIMEOUT)
+            # 관악구가족센터는 봇 이름이 붙은 접속을 막는 것 같아서(매번 HTTPError) 보통 브라우저처럼 접속해요
+            r = requests.get(page_url, headers=BROWSER_HEADERS, timeout=TIMEOUT)
             r.raise_for_status()
             if not r.encoding or r.encoding.lower() == "iso-8859-1":
                 r.encoding = r.apparent_encoding
             html = r.text
         except Exception as e:
-            errors.append(f"{label}: {type(e).__name__}")
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            errors.append(f"{label}: {type(e).__name__}" + (f" {code}" if code else ""))
             continue
         ok += 1
         soup = BeautifulSoup(html, "html.parser")
@@ -476,7 +513,8 @@ def main():
         try:
             items = fn()
             results.extend(items)
-            status[name] = f"✅ {len(items)}건" + (f" {SH_DIAG}" if name.startswith("SH") else "")
+            status[name] = f"✅ {len(items)}건" + (f" {SH_DIAG}" if name.startswith("SH") else "") + (
+                f" {LH_DIAG}" if name.startswith("LH") and LH_DIAG else "")
         except Exception as e:  # 한 사이트가 고장 나도 나머지는 계속
             status[name] = f"❌ {type(e).__name__}: {str(e)[:120]}"
     mc_items = []
