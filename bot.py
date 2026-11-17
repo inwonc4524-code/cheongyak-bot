@@ -41,6 +41,15 @@ MAX_PUSH = int(SETTINGS.get("한번에_보낼_최대_알림수", 10))
 STRONG_WORDS = SETTINGS.get("꼭_포함할_단어", [])
 GOOD_WORDS = SETTINGS.get("포함할_단어", [])
 BAD_WORDS = SETTINGS.get("뺄_단어", [])
+TOP_WORDS = SETTINGS.get("우선_알림_단어", ["신혼", "신생아", "신혼희망", "행복주택"])
+
+
+def is_top(n, info=None):
+    """신혼부부 특별공급 또는 행복주택 → 최우선 알림."""
+    if info and info.get("newlywed"):
+        return True
+    text = f"{n.get('title', '')} {n.get('kind', '')}"
+    return any(w in text for w in TOP_WORDS)
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (cheongyak-alert-bot)"}
 BROWSER_HEADERS = {
@@ -543,7 +552,8 @@ def main():
         if info and info["models"] and info["newlywed"] == 0:
             return False
         return n["has_special"] or info is None
-    order = lambda n: (not is_star(infos.get(n["id"])), n.get("sp_start") or n.get("end") or dt.date.max)
+    order = lambda n: (not is_top(n, infos.get(n["id"])), not is_star(infos.get(n["id"])),
+                       n.get("sp_start") or n.get("end") or dt.date.max)
     picked = sorted([n for n in new_items if wanted(n)], key=order)
     current = sorted([n for n in results if wanted(n)], key=order)
 
@@ -558,8 +568,10 @@ def main():
         for n in items[:MAX_PUSH]:
             info = infos.get(n["id"])
             star = " ⭐" if is_star(info) else ""
-            notify(f"{header} [{n['region'][:2]}]{star}", build_message(n, info),
-                   click=n["url"], tags=["house"], priority=4 if star else 3)
+            top = is_top(n, info)
+            label = "💑 " if top else ""
+            notify(f"{label}{header} [{n['region'][:2]}]{star}", build_message(n, info),
+                   click=n["url"], tags=["house"], priority=5 if top else (4 if star else 3))
         if len(items) > MAX_PUSH:
             rest = items[MAX_PUSH:]
             notify(f"📋 공고 {len(rest)}건 더 있어요",
