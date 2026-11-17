@@ -406,6 +406,86 @@ def fetch_sh():
     return out
 
 
+# ───────────────────────── 3-2) iH (인천도시공사) ─────────────────────────
+IH_DIAG = ""
+IH_SKIP = ("발표", "결과", "당첨자", "명단", "계약", "서류제출", "동호수", "동·호", "선정", "정정", "연기", "취소")
+
+
+def ih_rows(html, base):
+    soup = BeautifulSoup(html, "html.parser")
+    rows = []
+    for a in soup.find_all("a"):
+        text = " ".join(a.get_text(" ", strip=True).split())
+        if len(text) < 8 or "모집" not in text:
+            continue
+        holder = a.find_parent(["tr", "li"]) or a
+        row_text = " ".join(holder.get_text(" ", strip=True).split())
+        m = re.search(r"(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})", row_text)
+        posted = None
+        if m:
+            try:
+                posted = dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                pass
+        href = a.get("href") or ""
+        link = base if (not href or href.startswith(("javascript", "#"))) else requests.compat.urljoin(base, href)
+        rows.append({"title": text, "row": row_text, "posted": posted, "url": link})
+    return rows
+
+
+def fetch_ih():
+    global IH_DIAG
+    if "인천" not in REGIONS:
+        return []
+    pages = SETTINGS.get("iH_게시판", ["https://www.ih.co.kr"])
+    rows, opened = [], 0
+    for url in pages:
+        r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+        r.raise_for_status()
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":
+            r.encoding = r.apparent_encoding
+        opened += 1
+        found = ih_rows(r.text, url)
+        if not found:
+            # 첫 화면이면 '모집공고' 게시판 링크를 찾아 한 번 더 들어감
+            soup = BeautifulSoup(r.text, "html.parser")
+            for a in soup.find_all("a", href=True):
+                t = a.get_text(" ", strip=True)
+                if ("모집공고" in t or "분양" in t and "임대" in t) and not a["href"].startswith("javascript"):
+                    sub = requests.compat.urljoin(url, a["href"])
+                    r2 = requests.get(sub, headers=HEADERS, timeout=TIMEOUT)
+                    if r2.ok:
+                        if not r2.encoding or r2.encoding.lower() == "iso-8859-1":
+                            r2.encoding = r2.apparent_encoding
+                        found = ih_rows(r2.text, sub)
+                        if found:
+                            break
+        rows.extend(found)
+    out, kept = [], 0
+    for row in rows:
+        title = row["title"]
+        if any(w in title for w in IH_SKIP):
+            continue
+        if row["posted"] and row["posted"] < TODAY - dt.timedelta(days=60):
+            continue
+        if not keyword_ok(title, always_keep=False):
+            continue
+        nid = f"IH-{short_id(title)}"
+        if any(o["id"] == nid for o in out):
+            continue
+        kept += 1
+        out.append({
+            "id": nid, "source": "iH(인천도시공사)", "title": title[:80], "region": "인천",
+            "address": "", "kind": "인천 공공임대·분양",
+            "sp_start": None, "sp_end": None, "end": None,
+            "posted": row["posted"], "url": row["url"],
+        })
+    IH_DIAG = f"(모집 글 {len(rows)}개 중 신혼부부용 {kept}개)"
+    if opened and not rows:
+        raise RuntimeError("페이지는 열렸는데 모집공고 글을 못 찾았어요")
+    return out
+
+
 # ───────────────────────── 4) 다문화 특별공급 안내 게시판 ─────────────────────────
 MC_MAIN = ("다문화",)
 MC_HOUSING = ("특별공급", "기관추천", "특별분양", "분양", "국민주택", "주택공급")
@@ -513,6 +593,7 @@ def main():
         "청약홈": fetch_applyhome if API_KEY else None,
         "LH청약플러스": fetch_lh if API_KEY else None,
         "SH(서울주거포털)": fetch_sh,
+        "iH(인천도시공사)": fetch_ih,
     }
     results, status = [], {}
     for name, fn in sources.items():
@@ -522,7 +603,8 @@ def main():
         try:
             items = fn()
             results.extend(items)
-            status[name] = f"✅ {len(items)}건" + (f" {SH_DIAG}" if name.startswith("SH") else "") + (
+            status[name] = f"✅ {len(items)}건" + (f" {SH_DIAG}" if name.startswith("SH") else "") \
+                + (f" {IH_DIAG}" if name.startswith("iH") else "") + (
                 f" {LH_DIAG}" if name.startswith("LH") and LH_DIAG else "")
         except Exception as e:  # 한 사이트가 고장 나도 나머지는 계속
             status[name] = f"❌ {type(e).__name__}: {str(e)[:120]}"
@@ -535,6 +617,17 @@ def main():
     print("사이트 상태:", status)
 
     # 새 공고 고르기
+    if state.get("initialized") and not state.get("ih_initialized") and any(n["source"].startswith("iH") for n in results):
+        ih_now = [n for n in results if n["source"].startswith("iH")]
+        notify("🏙️ 인천(iH) 공고도 이제 지켜봐요!",
+               f"지금 iH 게시판에 있는 신혼부부용 모집 공고 {len(ih_now)}건:\n\n"
+               + "\n\n".join(f"• {n['title'][:40]}" for n in ih_now[:10])
+               + "\n\n앞으로 새 공고가 올라오면 하나씩 알려드릴게요.",
+               click="https://www.ih.co.kr", tags=["house"])
+        for n in ih_now:
+            state["seen"][n["id"]] = TODAY.isoformat()
+    if any(n["source"].startswith("iH") for n in results) or not state.get("initialized"):
+        state["ih_initialized"] = True
     new_items = [n for n in results if n["id"] not in state["seen"]]
     infos = {}
     for n in (results if LIST_ALL or not state.get("initialized") else new_items):
