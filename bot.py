@@ -480,7 +480,7 @@ def ih_rows(html, base):
             continue
         holder = a.find_parent(["tr", "li"]) or a
         row_text = " ".join(holder.get_text(" ", strip=True).split())
-        m = re.search(r"(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})", row_text)
+        m = re.search(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})", row_text)
         posted = None
         if m:
             try:
@@ -489,7 +489,14 @@ def ih_rows(html, base):
                 pass
         href = a.get("href") or ""
         link = base if (not href or href.startswith(("javascript", "#"))) else requests.compat.urljoin(base, href)
-        rows.append({"title": text, "row": row_text, "posted": posted, "url": link})
+        mm = re.search(r"마감\s*(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})", row_text)
+        if mm:
+            try:
+                if dt.date(int(mm.group(1)), int(mm.group(2)), int(mm.group(3))) < TODAY:
+                    continue  # 이미 마감된 공고
+            except ValueError:
+                pass
+        rows.append({"title": re.sub(r"\s*마감\s*20\d{2}.*$", "", text), "row": row_text, "posted": posted, "url": link})
     return rows
 
 
@@ -498,10 +505,14 @@ def fetch_ih():
     if "인천" not in REGIONS:
         return []
     pages = SETTINGS.get("iH_게시판", ["https://www.ih.co.kr"])
-    rows, opened = [], 0
+    rows, opened, errs = [], 0, []
     for url in pages:
-        r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
-        r.raise_for_status()
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=12)
+            r.raise_for_status()
+        except requests.RequestException as e:
+            errs.append(f"{url.split('/')[2]}: {type(e).__name__}")
+            continue
         if not r.encoding or r.encoding.lower() == "iso-8859-1":
             r.encoding = r.apparent_encoding
         opened += 1
@@ -540,7 +551,9 @@ def fetch_ih():
             "sp_start": None, "sp_end": None, "end": None,
             "posted": row["posted"], "url": row["url"],
         })
-    IH_DIAG = f"(모집 글 {len(rows)}개 중 신혼부부용 {kept}개)"
+    IH_DIAG = f"(모집 글 {len(rows)}개 중 신혼부부용 {kept}개)" + (f" · 못 연 곳: {', '.join(errs)}" if errs else "")
+    if not opened:
+        raise RuntimeError("iH 공고를 볼 수 있는 곳을 하나도 못 열었어요: " + ", ".join(errs))
     if opened and not rows:
         raise RuntimeError("페이지는 열렸는데 모집공고 글을 못 찾았어요")
     return out
@@ -650,21 +663,23 @@ def addr_from_lh_api(n):
         return ""
     r = requests.get(LH_DTL_URL, params={"serviceKey": API_KEY, **codes}, headers=HEADERS, timeout=TIMEOUT)
     r.raise_for_status()
-    found = []
+    found = []  # (키 이름, 주소)
 
     def walk(o):
         if isinstance(o, dict):
             for k, v in o.items():
                 if "ADR" in k.upper() and isinstance(v, str) and v.strip():
-                    found.append(v.strip())
+                    found.append((k.upper(), v.strip()))
                 else:
                     walk(v)
         elif isinstance(o, list):
             for v in o:
                 walk(v)
     walk(r.json())
-    found = [a for a in found if ADDR_RE.search(a)] or found
-    uniq = list(dict.fromkeys(found))
+    # 계약 장소(LH 지역본부 사무실) 주소는 빼고, 단지 소재지 주소만 씀
+    homes = [a for k, a in found if "CTRT" not in k and "PLC" not in k and "CNT" not in k]
+    homes = [a for a in homes if ADDR_RE.search(a)] or homes
+    uniq = list(dict.fromkeys(homes))
     return " / ".join(uniq[:2])
 
 
