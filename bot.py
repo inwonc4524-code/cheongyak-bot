@@ -1,7 +1,7 @@
 """
 신혼부부 청약 알림 봇
 - 청약홈(민영·공공 아파트, 신혼희망타운), LH청약플러스, SH(서울주거포털) 공고를 확인해서
-  서울·경기 + 신혼부부에게 맞는 새 공고를 휴대폰(ntfy 앱)으로 알려줍니다.
+  서울·경기 + 신혼부부에게 맞는 새 공고를 휴대폰(ntfy 앱 + 텔레그램)으로 알려줍니다.
 - 특별공급 접수 전날 / 접수 당일 / 마감 날에 한 번 더 알려줍니다.
 
 실행:  python bot.py          (보통 실행)
@@ -10,10 +10,12 @@
 
 import datetime as dt
 import hashlib
+import html as htmllib
 import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -29,6 +31,9 @@ SETTINGS = json.loads((BASE / "settings.json").read_text(encoding="utf-8"))
 
 API_KEY = os.environ.get("DATA_GO_KR_KEY", "").strip()
 TOPIC = os.environ.get("NTFY_TOPIC", "").strip()
+TG_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+# 여러 명이 받으려면 쉼표로 구분 (예: 남편ID,아내ID)
+TG_CHATS = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_ID", "").split(",") if c.strip()]
 TEST_MODE = "--test" in sys.argv
 LIST_ALL = "--list" in sys.argv
 NOTIFY_ERRORS = []
@@ -137,13 +142,9 @@ def save_state(state):
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-# ───────────────────────── 휴대폰 알림 (ntfy) ─────────────────────────
-def notify(title, message, click=None, tags=None, priority=3):
-    print("\n=== 알림 ===\n" + title + "\n" + message + (f"\n링크: {click}" if click else ""))
-    if not TOPIC:
-        print("(NTFY_TOPIC 이 없어서 실제로 보내지는 않았어요)")
-        NOTIFY_ERRORS.append("NTFY_TOPIC 비밀값이 비어 있어요 (Secrets 이름 확인)")
-        return
+# ───────────────────────── 휴대폰 알림 (ntfy + 텔레그램) ─────────────────────────
+# 같은 알림을 ntfy 와 텔레그램 두 곳으로 보내요. 한쪽이 고장 나도 다른 쪽으로 받아요.
+def send_ntfy(title, message, click=None, tags=None, priority=3):
     body = {"topic": TOPIC, "title": title, "message": message, "priority": priority}
     if click:
         body["click"] = click
@@ -153,9 +154,62 @@ def notify(title, message, click=None, tags=None, priority=3):
         r = requests.post("https://ntfy.sh", json=body, timeout=20)
         print(f"ntfy 응답: {r.status_code} (채널 이름 길이 {len(TOPIC)}글자)")
         r.raise_for_status()
+        return True
     except requests.RequestException as e:
-        print("알림 보내기 실패:", e)
+        print("ntfy 보내기 실패:", e)
         NOTIFY_ERRORS.append(f"ntfy 전송 실패: {e}")
+        return False
+
+
+def send_telegram(title, message, click=None, priority=3):
+    text = f"<b>{htmllib.escape(title)}</b>\n\n{htmllib.escape(message)}"
+    if len(text) > 4000:  # 텔레그램은 한 번에 4096글자까지
+        text = text[:4000] + "…"
+    ok = True
+    for chat_id in TG_CHATS:
+        body = {
+            "chat_id": chat_id,
+            "text": text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            # 중요도 낮은 알림(점검 경고 등)은 소리 없이
+            "disable_notification": priority <= 2,
+        }
+        if click:
+            body["reply_markup"] = {"inline_keyboard": [[{"text": "👉 공고 열기", "url": click}]]}
+        try:
+            r = requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", json=body, timeout=20)
+            if r.status_code == 400 and click:
+                # 링크 버튼이 거절되면 링크를 글로 붙여서 다시 보내기
+                body.pop("reply_markup")
+                body["text"] = text + f"\n\n🔗 {htmllib.escape(click)}"
+                r = requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", json=body, timeout=20)
+            print(f"텔레그램 응답: {r.status_code}")
+            if r.status_code == 429:  # 너무 빨리 보내면 잠깐 쉬었다가 한 번 더
+                time.sleep(int(r.json().get("parameters", {}).get("retry_after", 3)) + 1)
+                r = requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", json=body, timeout=20)
+            if not r.ok:
+                raise requests.RequestException(f"{r.status_code} {r.text[:150]}")
+        except requests.RequestException as e:
+            # 오류 메시지에 봇 토큰이 섞이지 않게 지우기
+            msg = str(e).replace(TG_TOKEN, "***")
+            print("텔레그램 보내기 실패:", msg)
+            NOTIFY_ERRORS.append(f"텔레그램 전송 실패: {msg}")
+            ok = False
+        time.sleep(0.5)
+    return ok
+
+
+def notify(title, message, click=None, tags=None, priority=3):
+    print("\n=== 알림 ===\n" + title + "\n" + message + (f"\n링크: {click}" if click else ""))
+    if not TOPIC and not (TG_TOKEN and TG_CHATS):
+        print("(알림 채널이 하나도 없어서 실제로 보내지는 않았어요)")
+        NOTIFY_ERRORS.append("NTFY_TOPIC 과 텔레그램 비밀값이 모두 비어 있어요 (Secrets 이름 확인)")
+        return
+    if TOPIC:
+        send_ntfy(title, message, click, tags, priority)
+    if TG_TOKEN and TG_CHATS:
+        send_telegram(title, message, click, priority)
 
 
 # ───────────────────────── 1) 청약홈 ─────────────────────────
