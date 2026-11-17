@@ -161,6 +161,21 @@ def send_ntfy(title, message, click=None, tags=None, priority=3):
         return False
 
 
+def _tg_post(body):
+    """텔레그램에 보내기. 서버가 늦게 대답하거나(시간 초과) 연결이 끊기면 잠깐 쉬었다가 최대 3번까지 다시.
+    (2026-11-17: 'Read timed out'으로 텔레그램만 안 온 일이 있어서 추가)"""
+    url = f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage"
+    last_err = None
+    for attempt in range(3):
+        try:
+            return requests.post(url, json=body, timeout=(10, 60))
+        except (requests.Timeout, requests.ConnectionError) as e:
+            last_err = e
+            print(f"텔레그램 대답 없음 ({attempt + 1}/3) — 잠깐 뒤 다시 보내요")
+            time.sleep(5 * (attempt + 1))
+    raise last_err
+
+
 def send_telegram(title, message, click=None, priority=3):
     text = f"<b>{htmllib.escape(title)}</b>\n\n{htmllib.escape(message)}"
     if len(text) > 4000:  # 텔레그램은 한 번에 4096글자까지
@@ -178,16 +193,16 @@ def send_telegram(title, message, click=None, priority=3):
         if click:
             body["reply_markup"] = {"inline_keyboard": [[{"text": "👉 공고 열기", "url": click}]]}
         try:
-            r = requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", json=body, timeout=20)
+            r = _tg_post(body)
             if r.status_code == 400 and click:
                 # 링크 버튼이 거절되면 링크를 글로 붙여서 다시 보내기
                 body.pop("reply_markup")
                 body["text"] = text + f"\n\n🔗 {htmllib.escape(click)}"
-                r = requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", json=body, timeout=20)
+                r = _tg_post(body)
             print(f"텔레그램 응답: {r.status_code}")
             if r.status_code == 429:  # 너무 빨리 보내면 잠깐 쉬었다가 한 번 더
                 time.sleep(int(r.json().get("parameters", {}).get("retry_after", 3)) + 1)
-                r = requests.post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage", json=body, timeout=20)
+                r = _tg_post(body)
             if not r.ok:
                 raise requests.RequestException(f"{r.status_code} {r.text[:150]}")
         except requests.RequestException as e:
