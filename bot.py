@@ -126,6 +126,7 @@ def save_state(state):
     cutoff = (TODAY - dt.timedelta(days=200)).isoformat()
     state["seen"] = {k: v for k, v in state["seen"].items() if v >= cutoff}
     state["reminded"] = {k: v for k, v in state["reminded"].items() if v >= cutoff}
+    state["rn_seen"] = {k: v for k, v in state.get("rn_seen", {}).items() if v >= cutoff}
     state["mc_seen"] = {k: v for k, v in state.get("mc_seen", {}).items() if v >= (TODAY - dt.timedelta(days=1000)).isoformat()}
     state["warned"] = {k: v for k, v in state.get("warned", {}).items() if v >= cutoff}
     state["tracked"] = {
@@ -318,6 +319,9 @@ def fetch_lh():
                     f"&uppAisTpCd={upp}&aisTpCd={get(it, 'AIS_TP_CD')}")
                 out.append({
                     "id": f"LH-{pan_id}",
+                    "lh": {"PAN_ID": pan_id, "CCR_CNNT_SYS_DS_CD": str(get(it, "CCR_CNNT_SYS_DS_CD")),
+                           "SPL_INF_TP_CD": str(get(it, "SPL_INF_TP_CD")), "UPP_AIS_TP_CD": upp,
+                           "AIS_TP_CD": str(get(it, "AIS_TP_CD"))},
                     "source": "LH청약플러스",
                     "title": title,
                     "region": area,
@@ -526,6 +530,39 @@ def fetch_multicultural():
     return found, diag
 
 
+# ───────────────────────── 5) 규제지역 변경 뉴스 ─────────────────────────
+REG_NEWS_Q = ["조정대상지역 지정", "조정대상지역 해제", "투기과열지구 지정", "투기과열지구 해제", "규제지역 추가 지정"]
+
+
+def fetch_reg_news():
+    from email.utils import parsedate_to_datetime
+    out = []
+    for q in REG_NEWS_Q:
+        r = requests.get("https://news.google.com/rss/search",
+                         params={"q": f"{q} when:7d", "hl": "ko", "gl": "KR", "ceid": "KR:ko"},
+                         headers=HEADERS, timeout=TIMEOUT)
+        r.raise_for_status()
+        soup = BeautifulSoup(r.text, "html.parser")
+        for item in soup.find_all("item"):
+            title = item.title.get_text(strip=True) if item.title else ""
+            if not re.search(r"조정대상지역|투기과열지구|규제지역", title):
+                continue
+            if not re.search(r"지정|해제|추가|확대|풀", title):
+                continue
+            if not re.search(r"서울|경기|인천|수도권|[가-힣]{1,4}(시|구|군)", title):
+                continue
+            try:
+                when = parsedate_to_datetime(item.pubDate.get_text()).date()
+                if when < TODAY - dt.timedelta(days=7):
+                    continue
+            except Exception:
+                pass
+            link = item.link.next_sibling if item.link and not item.link.get_text(strip=True) else (item.link.get_text(strip=True) if item.link else "")
+            if all(o["title"] != title for o in out):
+                out.append({"id": f"RN-{short_id(title)}", "title": title, "url": str(link).strip()})
+    return out
+
+
 # ───────────────────────── 알림 문장 만들기 ─────────────────────────
 def loan_line(info):
     if not info or not info.get("cheap"):
@@ -533,6 +570,73 @@ def loan_line(info):
     note = {"확인 완료": "쓸 수 있어요 ✅",
             "해당 안 됨": "(은행 확인 결과 해당 안 됨)"}.get(LOAN_STATUS, "(은행 확인 필요)")
     return f"⭐ 대출쿠폰 가능한 집: {', '.join(info['cheap'][:3])} → 청년주택드림대출 {note}"
+
+
+# ───────────────────────── 주소 찾기 (공고 안을 들여다봄) ─────────────────────────
+ADDR_RE = re.compile(
+    r"((?:서울특별시|서울시|서울|경기도|경기|인천광역시|인천)\s*[가-힣]{1,5}(?:시|군|구)"
+    r"(?:\s*[가-힣]{1,5}구)?(?:\s*[가-힣0-9]{1,10}(?:동|읍|면|리|로|길|지구|블록))?)")
+ADDR_KEYS = ("소재지", "위치", "주소", "단지위치", "공급위치", "대상지")
+LH_DTL_URL = "http://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"
+
+
+def addr_from_text(text):
+    text = " ".join(text.split())
+    for key in ADDR_KEYS:
+        for m in re.finditer(key, text):
+            hit = ADDR_RE.search(text, m.end(), m.end() + 80)
+            if hit:
+                return hit.group(1).strip()
+    return ""
+
+
+def addr_from_lh_api(n):
+    codes = n.get("lh")
+    if not codes or not API_KEY:
+        return ""
+    r = requests.get(LH_DTL_URL, params={"serviceKey": API_KEY, **codes}, headers=HEADERS, timeout=TIMEOUT)
+    r.raise_for_status()
+    found = []
+
+    def walk(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if "ADR" in k.upper() and isinstance(v, str) and v.strip():
+                    found.append(v.strip())
+                else:
+                    walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+    walk(r.json())
+    found = [a for a in found if ADDR_RE.search(a)] or found
+    uniq = list(dict.fromkeys(found))
+    return " / ".join(uniq[:2])
+
+
+def find_address(n):
+    """주소가 없는 공고는 상세 정보나 공고 페이지를 열어서 주소를 찾아요."""
+    if n.get("address"):
+        return
+    addr = ""
+    try:
+        addr = addr_from_lh_api(n)
+    except Exception as e:
+        print("LH 상세 주소 실패:", n["title"][:20], type(e).__name__)
+    if not addr and n.get("url", "").startswith("http"):
+        try:
+            r = requests.get(n["url"], headers=HEADERS, timeout=TIMEOUT)
+            if r.ok:
+                if not r.encoding or r.encoding.lower() == "iso-8859-1":
+                    r.encoding = r.apparent_encoding
+                addr = addr_from_text(BeautifulSoup(r.text, "html.parser").get_text(" "))
+        except Exception as e:
+            print("공고 페이지 주소 실패:", n["title"][:20], type(e).__name__)
+    if not addr:
+        hit = ADDR_RE.search(n.get("title", ""))
+        addr = hit.group(1) if hit else ""
+    n["address"] = addr
+    n["address_found"] = bool(addr)
 
 
 REG_AREAS = SETTINGS.get("규제지역", {})
@@ -582,6 +686,8 @@ def build_message(n, info=None):
     lines = [f"🏠 {n['title']}"]
     if n.get("address"):
         lines.append(f"📍 {n['address']}")
+    elif n.get("address_found") is False:
+        lines.append("📍 주소: 공고문에서 확인해 주세요")
     lines.append(f"🏷️ {n['kind']} · {n['source']}")
     rl = reg_line(n)
     if rl:
@@ -712,6 +818,7 @@ def main():
         for n in items[:MAX_PUSH]:
             info = infos.get(n["id"])
             star = " ⭐" if is_star(info) else ""
+            find_address(n)
             top = is_top(n, info)
             label = "💑 " if top else ""
             notify(f"{label}{header} [{n['region'][:2]}{reg_tag(n)}]{star}", build_message(n, info),
@@ -761,6 +868,25 @@ def main():
                    "⚠️ 다문화 특공은 아파트 공고보다 먼저, 가족센터(관악구가족센터 02-883-9383)에 추천 신청을 해야 해요."
                    "\n\n👉 눌러서 안내 보기", click=it["url"], tags=["earth_asia"], priority=5)
     state["mc_initialized"] = True
+
+    # 규제지역 변경 뉴스 (하루 한 번)
+    if state.get("reg_news_day") != TODAY.isoformat():
+        try:
+            news = fetch_reg_news()
+            rn_seen = state.setdefault("rn_seen", {})
+            fresh = [x for x in news if x["id"] not in rn_seen]
+            for x in news:
+                rn_seen[x["id"]] = TODAY.isoformat()
+            if fresh and state.get("rn_initialized"):
+                notify("📰 규제지역이 바뀌었을 수 있어요",
+                       "\n\n".join(f"• {x['title'][:60]}" for x in fresh[:5])
+                       + "\n\nClaude가 매주 월요일에 확인해서 봇의 규제지역 목록을 고쳐요.",
+                       click=fresh[0]["url"] or None, tags=["newspaper"], priority=3)
+            state["rn_initialized"] = True
+            state["reg_news_day"] = TODAY.isoformat()
+            status["규제지역 뉴스"] = f"✅ 이번 주 관련 기사 {len(news)}건"
+        except Exception as e:
+            status["규제지역 뉴스"] = f"❌ {type(e).__name__}"
 
     send_reminders(state)
 
