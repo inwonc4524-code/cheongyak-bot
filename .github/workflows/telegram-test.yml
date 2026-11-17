@@ -1,0 +1,25 @@
+name: 텔레그램 시험 알림
+
+# 이 파일이 바뀌거나, Actions 에서 Run workflow 를 누르면 시험 알림을 한 번 보내요.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/telegram-test.yml
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: 시험 알림 보내기
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python -c 'import bot; bot.notify("🧪 청약 알림 봇 텔레그램 시험", "이 알림이 텔레그램과 ntfy 양쪽에 보이면 연결 성공이에요!", tags=["white_check_mark"]); import sys; sys.exit(1 if bot.NOTIFY_ERRORS else 0)'
