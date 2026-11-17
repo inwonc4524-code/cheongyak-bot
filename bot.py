@@ -459,8 +459,10 @@ def fetch_sh():
     SH_DIAG = f"(표 {table_rows}줄 · 모집중 {active_rows}줄)" + (
         "\n   모집중: " + " / ".join(active_titles[:5]) if active_titles else "")
     print("SH:", SH_DIAG, f"신혼부부용 {len(out)}건")
-    if errors and not out:
-        raise RuntimeError("; ".join(errors))
+    if len(errors) == len(SH_PAGES):
+        raise RuntimeError("; ".join(errors)[:200])
+    if errors:
+        SH_DIAG += f" · 못 연 목록 {len(errors)}개"
     if table_rows == 0:
         raise RuntimeError(f"페이지는 열렸는데 공고 표를 못 찾았어요 (받은 글자 수 {len(r.text)})")
     return out
@@ -676,6 +678,7 @@ def addr_from_lh_api(n):
             for v in o:
                 walk(v)
     walk(r.json())
+    print("LH 상세 주소 칸:", [k for k, _ in found][:8])
     # 계약 장소(LH 지역본부 사무실) 주소는 빼고, 단지 소재지 주소만 씀
     homes = [a for k, a in found if "CTRT" not in k and "PLC" not in k and "CNT" not in k]
     homes = [a for a in homes if ADDR_RE.search(a)] or homes
@@ -854,7 +857,7 @@ def main():
         state["ih_initialized"] = True
     new_items = [n for n in results if n["id"] not in state["seen"]]
     infos = {}
-    for n in (results if LIST_ALL or not state.get("initialized") else new_items):
+    for n in (results if LIST_ALL or TEST_MODE or not state.get("initialized") else new_items):
         if n["source"] == "청약홈":
             try:
                 infos[n["id"]] = applyhome_models(n["house_no"])
@@ -875,6 +878,25 @@ def main():
                        n.get("sp_start") or n.get("end") or dt.date.max)
     picked = sorted([n for n in new_items if wanted(n)], key=order)
     current = sorted([n for n in results if wanted(n)], key=order)
+
+    # 규제지역 변경 뉴스 (하루 한 번)
+    if state.get("reg_news_day") != TODAY.isoformat():
+        try:
+            news = fetch_reg_news()
+            rn_seen = state.setdefault("rn_seen", {})
+            fresh = [x for x in news if x["id"] not in rn_seen]
+            for x in news:
+                rn_seen[x["id"]] = TODAY.isoformat()
+            if fresh and state.get("rn_initialized"):
+                notify("📰 규제지역이 바뀌었을 수 있어요",
+                       "\n\n".join(f"• {x['title'][:60]}" for x in fresh[:5])
+                       + "\n\nClaude가 매주 월요일에 확인해서 봇의 규제지역 목록을 고쳐요.",
+                       click=fresh[0]["url"] or None, tags=["newspaper"], priority=3)
+            state["rn_initialized"] = True
+            state["reg_news_day"] = TODAY.isoformat()
+            status["규제지역 뉴스"] = f"✅ 이번 주 관련 기사 {len(news)}건"
+        except Exception as e:
+            status["규제지역 뉴스"] = f"❌ {type(e).__name__}"
 
     if TEST_MODE:
         notify("🧪 청약 봇 연결 점검",
@@ -912,8 +934,8 @@ def main():
         push_each(picked, "🆕 새 청약 공고")
     state["initialized"] = True
 
-    # 기록 남기기
-    for n in new_items:
+    # 기록 남기기 (아직 진행 중인 공고는 날짜를 새로 적어서, 오래돼도 다시 알리지 않게)
+    for n in results:
         state["seen"][n["id"]] = TODAY.isoformat()
     for n in picked:
         if n.get("sp_start") or n.get("end"):
@@ -937,25 +959,6 @@ def main():
                    "⚠️ 다문화 특공은 아파트 공고보다 먼저, 가족센터(관악구가족센터 02-883-9383)에 추천 신청을 해야 해요."
                    "\n\n👉 눌러서 안내 보기", click=it["url"], tags=["earth_asia"], priority=5)
     state["mc_initialized"] = True
-
-    # 규제지역 변경 뉴스 (하루 한 번)
-    if state.get("reg_news_day") != TODAY.isoformat():
-        try:
-            news = fetch_reg_news()
-            rn_seen = state.setdefault("rn_seen", {})
-            fresh = [x for x in news if x["id"] not in rn_seen]
-            for x in news:
-                rn_seen[x["id"]] = TODAY.isoformat()
-            if fresh and state.get("rn_initialized"):
-                notify("📰 규제지역이 바뀌었을 수 있어요",
-                       "\n\n".join(f"• {x['title'][:60]}" for x in fresh[:5])
-                       + "\n\nClaude가 매주 월요일에 확인해서 봇의 규제지역 목록을 고쳐요.",
-                       click=fresh[0]["url"] or None, tags=["newspaper"], priority=3)
-            state["rn_initialized"] = True
-            state["reg_news_day"] = TODAY.isoformat()
-            status["규제지역 뉴스"] = f"✅ 이번 주 관련 기사 {len(news)}건"
-        except Exception as e:
-            status["규제지역 뉴스"] = f"❌ {type(e).__name__}"
 
     send_reminders(state)
 
