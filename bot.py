@@ -41,6 +41,7 @@ MAX_PUSH = int(SETTINGS.get("한번에_보낼_최대_알림수", 10))
 STRONG_WORDS = SETTINGS.get("꼭_포함할_단어", [])
 GOOD_WORDS = SETTINGS.get("포함할_단어", [])
 BAD_WORDS = SETTINGS.get("뺄_단어", [])
+BUDGET = int(SETTINGS.get("분양가_상한_만원", 0) or 0)
 TOP_WORDS = SETTINGS.get("우선_알림_단어", ["신혼", "신생아", "신혼희망", "행복주택"])
 
 
@@ -644,6 +645,8 @@ def main():
         info = infos.get(n["id"])
         if info and info["models"] and info["newlywed"] == 0:
             return False
+        if BUDGET and info and info.get("min_price") and info["min_price"] > BUDGET:
+            return False  # 가장 싼 집도 예산보다 비싸면 빼기
         return n["has_special"] or info is None
     order = lambda n: (not is_top(n, infos.get(n["id"])), not is_star(infos.get(n["id"])),
                        n.get("sp_start") or n.get("end") or dt.date.max)
