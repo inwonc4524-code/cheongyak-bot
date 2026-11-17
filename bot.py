@@ -169,7 +169,7 @@ def applyhome_models(house_no):
     r.raise_for_status()
     rows = r.json().get("data", [])
     newlywed, instt, cheap = 0, 0, []
-    min_price = None
+    min_price = max_price = None
     for m in rows:
         try:
             newlywed += int(float(get(m, "NWWDS_HSHLDCO", default=0) or 0))
@@ -185,9 +185,10 @@ def applyhome_models(house_no):
         area = float(m_area.group(1)) if m_area else None
         if price:
             min_price = price if min_price is None else min(min_price, price)
+            max_price = price if max_price is None else max(max_price, price)
         if price and price <= PRICE_LIMIT and area and area <= AREA_LIMIT:
             cheap.append(f"{area:g}㎡ {price/10000:.1f}억")
-    return {"newlywed": newlywed, "instt": instt, "cheap": cheap, "min_price": min_price, "models": len(rows)}
+    return {"newlywed": newlywed, "instt": instt, "cheap": cheap, "min_price": min_price, "max_price": max_price, "models": len(rows)}
 
 
 def fetch_applyhome():
@@ -534,18 +535,65 @@ def loan_line(info):
     return f"⭐ 대출쿠폰 가능한 집: {', '.join(info['cheap'][:3])} → 청년주택드림대출 {note}"
 
 
+REG_AREAS = SETTINGS.get("규제지역", {})
+
+
+def reg_status(n):
+    """'규제' / '비규제' / '일부 규제' / '' (모름)."""
+    text = f"{n.get('region', '')} {n.get('address', '')} {n.get('title', '')}"
+    if "서울" in text:
+        return "규제"
+    for city, districts in REG_AREAS.items():
+        if city == "서울":
+            continue
+        if districts and any(d in text for d in districts):
+            return "규제"
+        if city in text:
+            return "규제" if not districts else "일부 규제"
+    if "인천" in text or "경기" in text:
+        return "비규제"
+    return ""
+
+
+def reg_line(n):
+    st = reg_status(n)
+    return {
+        "규제": "🏛️ 규제지역 → 대출 LTV 40% (생애최초 70%)",
+        "비규제": "🏛️ 비규제지역 → 대출 LTV 70% (생애최초 70%)",
+        "일부 규제": "🏛️ 이 시는 일부 구만 규제지역이에요 → 공고문 주소 확인",
+    }.get(st)
+
+
+def reg_tag(n):
+    return {"규제": " · 규제", "비규제": " · 비규제", "일부 규제": " · 규제?"}.get(reg_status(n), "")
+
+
+def price_line(n, info):
+    if info and info.get("min_price"):
+        lo, hi = info["min_price"] / 10000, (info.get("max_price") or info["min_price"]) / 10000
+        return f"💰 분양가: 약 {lo:.1f}억" + (f" ~ {hi:.1f}억" if hi - lo >= 0.05 else "")
+    text = f"{n.get('kind', '')} {n.get('title', '')}"
+    if "분양" in text or "신혼희망" in text or "뉴:홈" in text or "뉴홈" in text:
+        return "💰 분양가: 공고문에서 확인해 주세요"
+    return None  # 임대는 분양가가 없어요
+
+
 def build_message(n, info=None):
     lines = [f"🏠 {n['title']}"]
     if n.get("address"):
         lines.append(f"📍 {n['address']}")
     lines.append(f"🏷️ {n['kind']} · {n['source']}")
+    rl = reg_line(n)
+    if rl:
+        lines.append(rl)
+    pl = price_line(n, info)
+    if pl:
+        lines.append(pl)
     if info:
         if info.get("newlywed"):
             lines.append(f"💑 신혼부부 특별공급: {info['newlywed']}세대")
         if info.get("instt") and "공공" in str(n.get("kind")):
             lines.append(f"🌏 기관추천 특별공급: {info['instt']}세대 (다문화가족 물량이 여기 들어 있을 수 있어요. 공고문 확인)")
-        if info.get("min_price"):
-            lines.append(f"💰 가장 싼 집: 약 {info['min_price']/10000:.1f}억")
     if n.get("sp_start"):
         lines.append(f"📅 특별공급 접수: {md(n['sp_start'])} ~ {md(n.get('sp_end') or n['sp_start'])}")
     elif n.get("end"):
@@ -666,7 +714,7 @@ def main():
             star = " ⭐" if is_star(info) else ""
             top = is_top(n, info)
             label = "💑 " if top else ""
-            notify(f"{label}{header} [{n['region'][:2]}]{star}", build_message(n, info),
+            notify(f"{label}{header} [{n['region'][:2]}{reg_tag(n)}]{star}", build_message(n, info),
                    click=n["url"], tags=["house"], priority=5 if top else (4 if star else 3))
         if len(items) > MAX_PUSH:
             rest = items[MAX_PUSH:]
