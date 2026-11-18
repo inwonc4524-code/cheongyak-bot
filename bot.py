@@ -37,6 +37,8 @@ TG_CHATS = [c.strip() for c in os.environ.get("TELEGRAM_CHAT_ID", "").split(",")
 TEST_MODE = "--test" in sys.argv
 LIST_ALL = "--list" in sys.argv
 NOTIFY_ERRORS = []
+RAW = {}  # 사이트별로 이번에 읽은 전체 공고 수 (걸러내기 전) — 0건 감지용
+HEALTH_FILE = BASE / "health.json"
 
 REGIONS = SETTINGS.get("지역", ["서울", "경기"])
 PRICE_LIMIT = int(SETTINGS.get("대출쿠폰_분양가_상한_만원", 60000))
@@ -270,7 +272,9 @@ def fetch_applyhome():
                   "cond[RCRIT_PBLANC_DE::GTE]": start}
         r = requests.get(ODCLOUD + "getAPTLttotPblancDetail", params=params, headers=HEADERS, timeout=TIMEOUT)
         r.raise_for_status()
-        for it in r.json().get("data", []):
+        data = r.json().get("data", [])
+        RAW["청약홈"] = RAW.get("청약홈", 0) + len(data)
+        for it in data:
             house_no = str(get(it, "HOUSE_MANAGE_NO"))
             pblanc_no = str(get(it, "PBLANC_NO"))
             sp_start = parse_date(get(it, "SPSPLY_RCEPT_BGNDE"))
@@ -368,6 +372,7 @@ def fetch_lh():
                 if len(fails) >= 3 and len(fails) == calls:   # 처음부터 3번 연속 실패 = 서버가 쉬는 중 → 그만 물어보기
                     raise RuntimeError(f"서버 응답 없음 (3번 연속 실패) — {fails[0]}")
                 continue
+            RAW["LH청약플러스"] = RAW.get("LH청약플러스", 0) + len(rows)
             for it in rows:
                 pan_id = str(get(it, "PAN_ID"))
                 if not pan_id or pan_id in seen_ids:
@@ -471,6 +476,7 @@ def fetch_sh():
                 "url": link or page_url,
             })
     global SH_DIAG
+    RAW["SH(서울주거포털)"] = table_rows
     SH_DIAG = f"(표 {table_rows}줄 · 모집중 {active_rows}줄)" + (
         "\n   모집중: " + " / ".join(active_titles[:5]) if active_titles else "")
     print("SH:", SH_DIAG, f"신혼부부용 {len(out)}건")
@@ -568,6 +574,7 @@ def fetch_ih():
             "sp_start": None, "sp_end": None, "end": None,
             "posted": row["posted"], "url": row["url"],
         })
+    RAW["iH(인천도시공사)"] = len(rows)
     IH_DIAG = f"(모집 글 {len(rows)}개 중 신혼부부용 {kept}개)" + (f" · 못 연 곳: {', '.join(errs)}" if errs else "")
     if not opened:
         raise RuntimeError("iH 공고를 볼 수 있는 곳을 하나도 못 열었어요: " + ", ".join(errs))
@@ -826,6 +833,35 @@ def send_reminders(state):
 
 
 # ───────────────────────── 메인 ─────────────────────────
+def save_health(status):
+    """사이트별로 '읽은 전체 공고 수'를 health.json 에 남겨요.
+    점검 봇(CheckUp_MasterBot)이 이걸 보고, 0건이나 오류가 오래 이어지면 '고장 의심' 알림을 보내요."""
+    old = {}
+    if HEALTH_FILE.exists():
+        try:
+            old = json.loads(HEALTH_FILE.read_text(encoding="utf-8")).get("sources", {})
+        except json.JSONDecodeError:
+            pass
+    now = NOW.isoformat(timespec="minutes")
+    sources = {}
+    for name, st in status.items():
+        if name not in RAW and not st.startswith("❌"):
+            continue  # 개수를 셀 수 없는 항목(뉴스 등)은 빼요
+        prev = old.get(name, {})
+        ok = not st.startswith("❌")
+        read = RAW.get(name) if ok else None
+        sources[name] = {
+            "read": read,
+            "ok": ok,
+            "status": st[:150],
+            "zero_since": (prev.get("zero_since") or now) if ok and read == 0 else None,
+            "error_since": (prev.get("error_since") or now) if not ok else None,
+            "last_good": now if ok and read else prev.get("last_good"),
+        }
+    HEALTH_FILE.write_text(json.dumps({"updated": now, "alert_hours": 24, "sources": sources},
+                                      ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main():
     state = load_state()
     if not API_KEY:
@@ -856,7 +892,11 @@ def main():
         status["다문화 게시판"] = f"✅ {mc_diag}"
     except Exception as e:
         status["다문화 게시판"] = f"❌ {str(e)[:150]}"
-    print("사이트 상태:", status)
+    print("사이트 상태:", status, "| 읽은 전체 공고 수:", RAW)
+    try:
+        save_health(status)
+    except Exception as e:
+        print("health.json 저장 실패:", e)
 
     # 새 공고 고르기
     if state.get("initialized") and not state.get("ih_initialized") and any(n["source"].startswith("iH") for n in results):
