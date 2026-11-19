@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-19T17:30+09:00",
+ "updated": "2026-11-19T20:10+09:00",
  "alert_hours": 24,
  "sources": {
   "청약홈": {
@@ -8,7 +8,7 @@
    "status": "✅ 7건",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-19T17:30+09:00"
+   "last_good": "2026-11-19T20:10+09:00"
   },
   "LH청약플러스": {
    "read": 94,
@@ -16,7 +16,7 @@
    "status": "✅ 17건",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-19T17:30+09:00"
+   "last_good": "2026-11-19T20:10+09:00"
   },
   "SH(서울주거포털)": {
    "read": 46,
@@ -24,15 +24,15 @@
    "status": "✅ 1건 (표 46줄 · 모집중 3줄)\n   모집중: 2026년 마포구 신혼부부,청년(수요자맞춤형) / 동작구 홀몸어르신(수요자맞춤형)주택 잔여세대  / 2026년 3차 희망하우징(공공기숙사) 잔여세",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-19T17:30+09:00"
+   "last_good": "2026-11-19T20:10+09:00"
   },
   "iH(인천도시공사)": {
    "read": 11,
    "ok": true,
-   "status": "✅ 5건 (모집 글 11개 중 신혼부부용 5개) · 못 연 곳: www.ih.co.kr: ConnectTimeout",
+   "status": "✅ 3건 (모집 글 11개 중 신혼부부용 3개) · 못 연 곳: www.ih.co.kr: ConnectTimeout",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-19T17:30+09:00"
+   "last_good": "2026-11-19T20:10+09:00"
   }
  }
 }
