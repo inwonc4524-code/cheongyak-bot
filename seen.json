@@ -58,7 +58,8 @@
   "LH-2015122300021130": "2026-11-24",
   "LH-2015122300021131": "2026-11-24",
   "IH-2b92b1b2a3e6": "2026-11-24",
-  "LH-2015122300021134": "2026-11-24"
+  "LH-2015122300021134": "2026-11-24",
+  "LH-2015122300021086": "2026-11-24"
  },
  "tracked": {
   "AH-2026000560-2026000560": {
@@ -263,6 +264,13 @@
    "sp_start": null,
    "sp_end": null,
    "end": "2026-12-03"
+  },
+  "LH-2015122300021086": {
+   "title": "[서울지역본부] 일반 매입임대주택 예비입주자 모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021086&ccrCnntSysDsCd=03&uppAisTpCd=13&aisTpCd=26&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-23"
   }
  },
  "reminded": {
@@ -294,7 +302,7 @@
  "warned": {
   "last": "2026-11-20"
  },
- "last_run": "2026-11-24T11:24+09:00",
+ "last_run": "2026-11-24T14:20+09:00",
  "mc_seen": {},
  "mc_initialized": true,
  "rn_seen": {
