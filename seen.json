@@ -57,7 +57,8 @@
   "IH-190b4dc1b122": "2026-11-23",
   "LH-2015122300021130": "2026-11-24",
   "LH-2015122300021131": "2026-11-24",
-  "IH-2b92b1b2a3e6": "2026-11-24"
+  "IH-2b92b1b2a3e6": "2026-11-24",
+  "LH-2015122300021134": "2026-11-24"
  },
  "tracked": {
   "AH-2026000560-2026000560": {
@@ -255,6 +256,13 @@
    "sp_start": null,
    "sp_end": null,
    "end": "2026-12-04"
+  },
+  "LH-2015122300021134": {
+   "title": "[정정공고][경기북부] 2026년 3차 신혼·신생아 매입임대Ⅰ예비입주자 모집 공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021134&ccrCnntSysDsCd=03&uppAisTpCd=13&aisTpCd=26&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-03"
   }
  },
  "reminded": {
@@ -286,7 +294,7 @@
  "warned": {
   "last": "2026-11-20"
  },
- "last_run": "2026-11-24T08:04+09:00",
+ "last_run": "2026-11-24T11:24+09:00",
  "mc_seen": {},
  "mc_initialized": true,
  "rn_seen": {
