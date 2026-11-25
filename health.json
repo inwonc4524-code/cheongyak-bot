@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-25T08:08+09:00",
+ "updated": "2026-11-25T11:26+09:00",
  "alert_hours": 24,
  "sources": {
   "청약홈": {
@@ -8,15 +8,15 @@
    "status": "✅ 8건",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-25T08:08+09:00"
+   "last_good": "2026-11-25T11:26+09:00"
   },
   "LH청약플러스": {
-   "read": 88,
+   "read": 92,
    "ok": true,
    "status": "✅ 16건",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-25T08:08+09:00"
+   "last_good": "2026-11-25T11:26+09:00"
   },
   "SH(서울주거포털)": {
    "read": 46,
@@ -24,15 +24,15 @@
    "status": "✅ 2건 (표 46줄 · 모집중 5줄)\n   모집중: 2026년 영구임대주택 예비입주자모집 공고 / 2026년 하반기 금천구 홀몸어르신(수요자맞춤 / 2026년 하반기 금천구 신혼부부(수요자맞춤형 / 2026년 마포구 신혼부부,청년(수요자맞춤형) / 동작구 홀몸어르신(",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-25T08:08+09:00"
+   "last_good": "2026-11-25T11:26+09:00"
   },
   "iH(인천도시공사)": {
    "read": 11,
    "ok": true,
-   "status": "✅ 3건 (모집 글 11개 중 신혼부부용 3개) · 못 연 곳: www.ih.co.kr: ConnectTimeout",
+   "status": "✅ 4건 (모집 글 11개 중 신혼부부용 4개) · 못 연 곳: www.ih.co.kr: ConnectTimeout",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-11-25T08:08+09:00"
+   "last_good": "2026-11-25T11:26+09:00"
   }
  }
 }
