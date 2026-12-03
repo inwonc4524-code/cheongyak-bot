@@ -98,7 +98,9 @@
   "AH-2026000618-2026000618": "2026-12-03",
   "IH-0c7497afc6bb": "2026-12-03",
   "IH-daa195e9ec6c": "2026-12-03",
-  "IH-555417db42e5": "2026-12-03"
+  "IH-555417db42e5": "2026-12-03",
+  "LH-2015122300021157": "2026-12-03",
+  "LH-2015122300021156": "2026-12-03"
  },
  "tracked": {
   "AH-2026000505-2026000505": {
@@ -268,6 +270,20 @@
    "sp_start": "2026-12-14",
    "sp_end": "2026-12-14",
    "end": "2026-12-17"
+  },
+  "LH-2015122300021157": {
+   "title": "[서울지역본부] 26년 4차 신혼·신생아매입임대주택Ⅱ(전세형) 예비입주자 모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021157&ccrCnntSysDsCd=03&uppAisTpCd=13&aisTpCd=26&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-16"
+  },
+  "LH-2015122300021156": {
+   "title": "[서울지역본부] 26년 4차 신혼·신생아 매입임대Ⅰ 예비입주자 모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021156&ccrCnntSysDsCd=03&uppAisTpCd=13&aisTpCd=26&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-16"
   }
  },
  "reminded": {
@@ -319,7 +335,7 @@
  "warned": {
   "last": "2026-12-02"
  },
- "last_run": "2026-12-03T15:35+09:00",
+ "last_run": "2026-12-03T18:56+09:00",
  "mc_seen": {},
  "mc_initialized": true,
  "rn_seen": {
