@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-08T16:43+09:00",
+ "updated": "2026-12-09T06:56+09:00",
  "alert_hours": 24,
  "sources": {
   "청약홈": {
@@ -8,15 +8,15 @@
    "status": "✅ 9건",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-12-08T16:43+09:00"
+   "last_good": "2026-12-09T06:56+09:00"
   },
   "LH청약플러스": {
-   "read": 43,
+   "read": 41,
    "ok": true,
-   "status": "✅ 12건",
+   "status": "✅ 11건",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-12-08T16:43+09:00"
+   "last_good": "2026-12-09T06:56+09:00"
   },
   "SH(서울주거포털)": {
    "read": 46,
@@ -24,15 +24,15 @@
    "status": "✅ 0건 (표 46줄 · 모집중 5줄)\n   모집중: 2026-2차 신내의료안심주택 잔여세대 입주자 / 자립준비청년 2026년 하반기 청년 매입임대주 / 2026년 제2차 보증금지원형 장기안심주택 입 / 2026년 영구임대주택 예비입주자모집 공고",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-12-08T16:43+09:00"
+   "last_good": "2026-12-09T06:56+09:00"
   },
   "iH(인천도시공사)": {
    "read": 11,
    "ok": true,
-   "status": "✅ 7건 (모집 글 11개 중 신혼부부용 7개) · 못 연 곳: www.ih.co.kr: ConnectTimeout",
+   "status": "✅ 6건 (모집 글 11개 중 신혼부부용 6개) · 못 연 곳: www.ih.co.kr: ConnectTimeout",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-12-08T16:43+09:00"
+   "last_good": "2026-12-09T06:56+09:00"
   }
  }
 }
