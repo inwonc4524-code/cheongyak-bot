@@ -136,7 +136,8 @@
   "IH-120e3955189f": "2026-12-10",
   "IH-b21f6f5a78ab": "2026-12-10",
   "IH-1df362ac174f": "2026-12-10",
-  "LH-2015122300021191": "2026-12-10"
+  "LH-2015122300021191": "2026-12-10",
+  "LH-0000061218": "2026-12-10"
  },
  "tracked": {
   "LH-0000061211": {
@@ -250,6 +251,13 @@
    "sp_start": null,
    "sp_end": null,
    "end": "2026-12-23"
+  },
+  "LH-0000061218": {
+   "title": "화성동탄2 C-27블록 오피스텔 분양광고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061218&ccrCnntSysDsCd=02&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-17"
   }
  },
  "reminded": {
@@ -310,7 +318,7 @@
  "warned": {
   "last": "2026-12-07"
  },
- "last_run": "2026-12-10T13:58+09:00",
+ "last_run": "2026-12-10T16:59+09:00",
  "mc_seen": {},
  "mc_initialized": true,
  "rn_seen": {
