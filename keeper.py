@@ -167,6 +167,11 @@ def another_keeper_running():
 
 
 def main():
+    if LOOP_MIN <= 0:
+        # 한 번만 살피고 끝내기 (Actions 사용 시간 아끼기 — 매시간 예약으로 불려요)
+        print(f"지킴이 한 번 살피기 · 살필 작업: {' '.join(WATCH)}")
+        check_once()
+        return
     if another_keeper_running():
         print("먼저 시작한 지킴이가 이미 돌고 있어요 → 이번 건 바로 끝내요")
         return

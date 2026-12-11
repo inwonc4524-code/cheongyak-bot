@@ -1,26 +1,31 @@
 name: 예약 지킴이 (GitHub가 빼먹은 예약 대신 실행)
 
 # GitHub 예약 실행은 바쁜 날 몇 시간씩 늦거나 통째로 빠져요 (2026-12-08~09 실제로 하루 내내 빠짐).
-# '직접 실행'은 바로 돌기 때문에, 이 지킴이가 5분마다 살펴서 40분 넘게 빠진 예약을 직접 실행으로 대신 돌려요.
-# 한 번 시작하면 약 5시간 40분 돌고 다음 지킴이를 스스로 불러 이어 가요.
-# 이어 가기가 끊겨도 아래 2시간마다 예약으로 다시 시작해요 (이미 돌고 있으면 바로 끝남).
+# '직접 실행'은 바로 돌기 때문에, 이 지킴이가 40분 넘게 빠진 예약을 직접 실행으로 대신 돌려요.
+# 2026-12-11 변경: 예전엔 하루 종일 켜져 있어서 Actions 무료 시간(월 2,000분)을 다 써 버렸어요.
+# 이제는 1시간마다 잠깐(1분 안쪽) 켜서 한 번만 살피고 바로 끝내요.
 on:
   schedule:
-    - cron: "11 */2 * * *"
+    - cron: "5 * * * *"
   workflow_dispatch: {}
 
 permissions:
   actions: write
   contents: read
 
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
 jobs:
   keep:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: 빠진 예약 살피기 (5분마다)
+      - name: 빠진 예약 한 번 살피기
         env:
           GH_TOKEN: ${{ github.token }}
           WATCH: "bot.yml:test=false"
+          LOOP_MINUTES: "0"
         run: python3 keeper.py
