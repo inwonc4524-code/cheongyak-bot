@@ -139,7 +139,8 @@
   "LH-2015122300021191": "2026-12-11",
   "LH-0000061218": "2026-12-11",
   "LH-2015122300021192": "2026-12-11",
-  "LH-2015122300021201": "2026-12-11"
+  "LH-2015122300021201": "2026-12-11",
+  "LH-0000061220": "2026-12-11"
  },
  "tracked": {
   "LH-0000061211": {
@@ -274,6 +275,13 @@
    "sp_start": null,
    "sp_end": null,
    "end": "2026-12-16"
+  },
+  "LH-0000061220": {
+   "title": "시흥거모 A-10블록 공공분양주택 입주자모집공고",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=0000061220&ccrCnntSysDsCd=02&uppAisTpCd=05&aisTpCd=05&mi=1027",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2027-01-05"
   }
  },
  "reminded": {
@@ -334,7 +342,7 @@
  "warned": {
   "last": "2026-12-07"
  },
- "last_run": "2026-12-11T10:57+09:00",
+ "last_run": "2026-12-11T13:58+09:00",
  "mc_seen": {},
  "mc_initialized": true,
  "rn_seen": {
