@@ -138,7 +138,8 @@
   "IH-1df362ac174f": "2026-12-11",
   "LH-2015122300021191": "2026-12-11",
   "LH-0000061218": "2026-12-11",
-  "LH-2015122300021192": "2026-12-11"
+  "LH-2015122300021192": "2026-12-11",
+  "LH-2015122300021201": "2026-12-11"
  },
  "tracked": {
   "LH-0000061211": {
@@ -266,6 +267,13 @@
    "sp_start": null,
    "sp_end": null,
    "end": "2026-12-23"
+  },
+  "LH-2015122300021201": {
+   "title": "[정정공고]하남풍산3단지 국민임대 예비입주자 모집",
+   "url": "https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300021201&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=07&mi=1026",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-16"
   }
  },
  "reminded": {
@@ -326,7 +334,7 @@
  "warned": {
   "last": "2026-12-07"
  },
- "last_run": "2026-12-11T08:02+09:00",
+ "last_run": "2026-12-11T10:57+09:00",
  "mc_seen": {},
  "mc_initialized": true,
  "rn_seen": {
