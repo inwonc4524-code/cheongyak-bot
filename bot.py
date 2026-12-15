@@ -1,8 +1,8 @@
 """
 신혼부부 청약 알림 봇
-- 청약홈(민영·공공 아파트, 신혼희망타운), LH청약플러스, SH(서울주거포털) 공고를 확인해서
-  서울·경기 + 신혼부부에게 맞는 새 공고를 휴대폰(ntfy 앱 + 텔레그램)으로 알려줍니다.
-- 특별공급 접수 전날 / 접수 당일 / 마감 날에 한 번 더 알려줍니다.
+- 청약홈(민영·공공 아파트, 신혼희망타운), LH청약플러스(전국 공고 포함), SH(서울), iH(인천), GH(경기) 공고를 확인해서
+  서울·경기·인천 + 신혼부부에게 맞는 새 공고를 휴대폰(ntfy 앱 + 텔레그램)으로 알려줍니다.
+- 특별공급 접수 전날 / 접수 당일 / 마감 날에 한 번 더 알려줍니다. (SH·iH·GH 는 공고 글에서 마감일을 찾아 마감 날 알려줘요)
 
 실행:  python bot.py          (보통 실행)
        python bot.py --test   (연결 점검: 시험 알림 + 사이트별 상태 보고)
@@ -146,6 +146,8 @@ def save_state(state):
     state["rn_seen"] = {k: v for k, v in state.get("rn_seen", {}).items() if v >= cutoff}
     state["mc_seen"] = {k: v for k, v in state.get("mc_seen", {}).items() if v >= (TODAY - dt.timedelta(days=1000)).isoformat()}
     state["warned"] = {k: v for k, v in state.get("warned", {}).items() if v >= cutoff}
+    state["dl_checked"] = {k: v for k, v in state.get("dl_checked", {}).items()
+                           if (v.get("day") if isinstance(v, dict) else "") >= cutoff}
     state["tracked"] = {
         k: v for k, v in state["tracked"].items()
         if (parse_date(v.get("end")) or TODAY) >= TODAY - dt.timedelta(days=3)
@@ -389,7 +391,8 @@ def fetch_lh():
                     continue
                 title = str(get(it, "PAN_NM"))
                 area = str(get(it, "CNP_CD_NM"))
-                if not region_ok(area, title):
+                # '전국' 공고(전세임대 등)는 지역 이름이 없어도 서울·경기·인천 사람이 신청할 수 있어서 같이 봐요
+                if not (region_ok(area, title) or "전국" in area or "전국" in title):
                     continue
                 if not keyword_ok(title, always_keep=upp in ("05", "39")):
                     continue
@@ -529,7 +532,14 @@ def ih_rows(html, base):
                     continue  # 이미 마감된 공고
             except ValueError:
                 pass
-        rows.append({"title": re.sub(r"\s*마감\s*20\d{2}.*$", "", text), "row": row_text, "posted": posted, "url": link})
+        end = None
+        if mm:
+            try:
+                end = dt.date(int(mm.group(1)), int(mm.group(2)), int(mm.group(3)))
+            except ValueError:
+                pass
+        rows.append({"title": re.sub(r"\s*마감\s*20\d{2}.*$", "", text), "row": row_text, "posted": posted,
+                     "url": link, "end": end})
     return rows
 
 
@@ -586,7 +596,7 @@ def fetch_ih():
         out.append({
             "id": nid, "source": "iH(인천도시공사)", "title": title[:80], "region": "인천",
             "address": "", "kind": "인천 공공임대·분양",
-            "sp_start": None, "sp_end": None, "end": None,
+            "sp_start": None, "sp_end": None, "end": row.get("end"),
             "posted": row["posted"], "url": row["url"],
         })
     RAW["iH(인천도시공사)"] = len(rows)
@@ -596,6 +606,149 @@ def fetch_ih():
     if opened and not rows:
         raise RuntimeError("페이지는 열렸는데 모집공고 글을 못 찾았어요")
     return out
+
+
+# ───────────────────────── 3-3) GH (경기주택도시공사) ─────────────────────────
+# GH 공식 홈페이지 임대 공고는 봇이 읽기 어려워서, GH 공고를 모아 보여주는 '주거나침반' 페이지를 읽어요.
+# (GH 분양 아파트는 청약홈에도 올라와서 청약홈 쪽에서 알려줘요)
+GH_DIAG = ""
+KO_DATE = r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})"
+
+
+def ko_date(m):
+    try:
+        return dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except (ValueError, AttributeError):
+        return None
+
+
+def fetch_gh():
+    global GH_DIAG
+    if "경기" not in REGIONS:
+        return []
+    pages = SETTINGS.get("GH_게시판", ["https://jugeo.co.kr/announcements/agency/gh"])
+    cards, errs = [], []
+    for url in pages:
+        try:
+            r = requests.get(url, headers=BROWSER_HEADERS, timeout=TIMEOUT)
+            r.raise_for_status()
+        except requests.RequestException as e:
+            errs.append(f"{url.split('/')[2]}: {type(e).__name__}")
+            continue
+        if not r.encoding or r.encoding.lower() == "iso-8859-1":
+            r.encoding = r.apparent_encoding
+        soup = BeautifulSoup(r.text, "html.parser")
+        for a in soup.find_all("a", href=True):
+            h3 = a.find("h3")
+            if not h3:
+                continue
+            title = " ".join(h3.get_text(" ", strip=True).split())
+            spans = [" ".join(s.get_text(" ", strip=True).split()) for s in a.find_all("span")]
+            place = next((s for s in spans if "경기" in s), "경기")
+            end = start = None
+            for s in spans:
+                if s.startswith("마감"):
+                    end = ko_date(re.search(KO_DATE, s))
+                elif "접수" in s and "시작" in s:
+                    start = ko_date(re.search(KO_DATE, s))
+            cards.append({"title": title, "place": place, "start": start, "end": end,
+                          "url": requests.compat.urljoin(url, a["href"])})
+    out = []
+    for c in cards:
+        if c["end"] and c["end"] < TODAY:
+            continue  # 이미 마감된 공고
+        if "모집" not in c["title"] or any(w in c["title"] for w in IH_SKIP):
+            continue
+        if not keyword_ok(c["title"], always_keep=False):
+            continue
+        nid = f"GH-{short_id(c['title'])}"
+        if any(o["id"] == nid for o in out):
+            continue
+        town = c["place"].split("·")[-1].strip().replace("경기도 ", "")
+        out.append({
+            "id": nid, "source": "GH(경기주택도시공사)", "title": c["title"][:80],
+            "region": f"경기 {town}".strip(), "address": c["place"].split("·")[-1].strip(),
+            "kind": "경기 공공임대",
+            "sp_start": None, "sp_end": None, "end": c["end"], "start": c["start"],
+            "posted": None, "url": c["url"],
+        })
+    RAW["GH(경기주택도시공사)"] = len(cards)
+    GH_DIAG = f"(공고 {len(cards)}개 중 지금·곧 접수하는 신혼부부용 {len(out)}개)" + (
+        f" · 못 연 곳: {', '.join(errs)}" if errs else "")
+    if errs and len(errs) == len(pages):
+        raise RuntimeError("GH 공고를 볼 수 있는 곳을 하나도 못 열었어요: " + ", ".join(errs))
+    if not cards:
+        raise RuntimeError("페이지는 열렸는데 GH 공고 글을 못 찾았어요")
+    return out
+
+
+# ───────────────────────── 3-4) 마감일 찾기 (SH·iH·GH) ─────────────────────────
+# SH·iH·GH 목록에는 마감일이 없는 경우가 많아서, 공고 글을 한 번 열어 '접수기간 ~ 마감' 을 읽어요.
+PERIOD_WORDS = r"(?:접수\s*기간|신청\s*기간|청약\s*접수|모집\s*기간|접수\s*일정|신청\s*일정)"
+
+
+def period_from_text(text):
+    """'접수기간 : 2026.12.21.(월) ~ 2027.01.04.(월)' 또는 '신청 기간 2026. 12. 16.(수) ~ 12. 24.(목)' → (시작, 마감)."""
+    text = " ".join(htmllib.unescape(text).split())
+    for m in re.finditer(PERIOD_WORDS, text):
+        chunk = text[m.end(): m.end() + 120]
+        d1 = re.search(KO_DATE, chunk)
+        if not d1:
+            continue
+        start = ko_date(d1)
+        rest = chunk[d1.end():]
+        tilde = re.match(r"[^~∼～]{0,20}[~∼～]\s*", rest)
+        if not tilde:
+            return start, None
+        rest = rest[tilde.end():]
+        d2 = re.match(KO_DATE, rest)
+        if d2:
+            return start, ko_date(d2)
+        d2 = re.match(r"(\d{1,2})\s*[.\-/월]\s*(\d{1,2})", rest)   # 마감에 연도가 없을 때 (12. 24.)
+        if d2 and start:
+            try:
+                end = dt.date(start.year, int(d2.group(1)), int(d2.group(2)))
+                if end < start:
+                    end = dt.date(start.year + 1, end.month, end.day)
+                return start, end
+            except ValueError:
+                pass
+        return start, None
+    return None, None
+
+
+def detail_period(url):
+    r = requests.get(url, headers=BROWSER_HEADERS, timeout=15)
+    r.raise_for_status()
+    if not r.encoding or r.encoding.lower() == "iso-8859-1":
+        r.encoding = r.apparent_encoding
+    text = BeautifulSoup(r.text, "html.parser").get_text(" ")
+    return period_from_text(text)
+
+
+def fill_deadlines(items, state, limit=20):
+    """마감일을 모르는 SH·iH·GH 공고는 공고 글을 열어 마감일을 찾아요. 한 공고는 한 번만 열어요."""
+    checked = state.setdefault("dl_checked", {})
+    opened = 0
+    for n in items:
+        if n.get("end") or not n["source"].startswith(("SH", "iH", "GH")):
+            continue
+        if n["id"] in checked:
+            saved = checked[n["id"]]
+            n["end"] = parse_date(saved.get("end")) if isinstance(saved, dict) else None
+            continue
+        if opened >= limit:
+            break
+        opened += 1
+        try:
+            start, end = detail_period(n["url"])
+        except Exception as e:
+            print("마감일 못 읽음:", n["title"][:30], type(e).__name__)
+            continue  # 다음 실행 때 다시 시도
+        n["end"] = end
+        if start and not n.get("start"):
+            n["start"] = start
+        checked[n["id"]] = {"end": end.isoformat() if end else None, "day": TODAY.isoformat()}
 
 
 # ───────────────────────── 4) 다문화 특별공급 안내 게시판 ─────────────────────────
@@ -851,7 +1004,9 @@ def build_message(n, info=None):
     if n.get("sp_start"):
         lines.append(f"📅 언제: 특별공급(따로 먼저 뽑는 몫) 신청 {md(n['sp_start'])} ~ {md(n.get('sp_end') or n['sp_start'])}")
     elif n.get("end"):
-        lines.append(f"📅 언제: {md(n['end'])}까지 신청 (마감일)")
+        lines.append(f"📅 언제: " + (f"{md(n['start'])} ~ " if n.get("start") else "") + f"{md(n['end'])}까지 신청 (마감일)")
+    elif n.get("start"):
+        lines.append(f"📅 언제: {md(n['start'])}부터 신청 (마감일은 공고문 확인)")
     lines.append(who_line(n))
     if n.get("winner"):
         lines.append(f"🎉 당첨 발표(뽑힌 사람 알려 주는 날): {md(n['winner'])}")
@@ -927,6 +1082,7 @@ def main():
         "LH청약플러스": fetch_lh if API_KEY else None,
         "SH(서울주거포털)": fetch_sh,
         "iH(인천도시공사)": fetch_ih,
+        "GH(경기주택도시공사)": fetch_gh,
     }
     results, status = [], {}
     for name, fn in sources.items():
@@ -937,7 +1093,8 @@ def main():
             items = fn()
             results.extend(items)
             status[name] = f"✅ {len(items)}건" + (f" {SH_DIAG}" if name.startswith("SH") else "") \
-                + (f" {IH_DIAG}" if name.startswith("iH") else "") + (
+                + (f" {IH_DIAG}" if name.startswith("iH") else "") \
+                + (f" {GH_DIAG}" if name.startswith("GH") else "") + (
                 f" {LH_DIAG}" if name.startswith("LH") and LH_DIAG else "")
         except Exception as e:  # 한 사이트가 고장 나도 나머지는 계속
             status[name] = f"❌ {type(e).__name__}: {hide_key(e)[:120]}"
@@ -965,6 +1122,22 @@ def main():
             state["seen"][n["id"]] = TODAY.isoformat()
     if any(n["source"].startswith("iH") for n in results) or not state.get("initialized"):
         state["ih_initialized"] = True
+    # GH(경기)도 처음 붙는 날에는 지금 있는 공고를 한 번에 묶어서 알려요 (알림이 한꺼번에 쏟아지지 않게)
+    gh_now = [n for n in results if n["source"].startswith("GH")]
+    if state.get("initialized") and not state.get("gh_initialized") and gh_now:
+        fill_deadlines(gh_now, state)
+        notify("🏞️ 경기(GH) 공고도 이제 지켜봐요!",
+               f"지금 GH에 있는 신혼부부용 모집 공고 {len(gh_now)}건:\n\n"
+               + "\n\n".join(f"• {n['title'][:40]}"
+                             + (f" ({md(n['end'])} 마감)" if n.get("end") else
+                                (f" ({md(n['start'])} 접수 시작)" if n.get("start") else ""))
+                             for n in gh_now[:10])
+               + "\n\n앞으로 새 공고가 올라오면 하나씩 알려드릴게요.",
+               click=SETTINGS.get("GH_게시판", ["https://jugeo.co.kr/announcements/agency/gh"])[0], tags=["house"])
+        for n in gh_now:
+            state["seen"][n["id"]] = TODAY.isoformat()
+    if gh_now or not state.get("initialized"):
+        state["gh_initialized"] = True
     new_items = [n for n in results if n["id"] not in state["seen"]]
     infos = {}
     for n in (results if LIST_ALL or TEST_MODE or not state.get("initialized") else new_items):
@@ -988,6 +1161,11 @@ def main():
                        n.get("sp_start") or n.get("end") or dt.date.max)
     picked = sorted([n for n in new_items if wanted(n)], key=order)
     current = sorted([n for n in results if wanted(n)], key=order)
+    # SH·iH·GH 공고는 마감일을 공고 글에서 찾아요 (마감 날 다시 알려주려고)
+    try:
+        fill_deadlines(current, state)
+    except Exception as e:
+        print("마감일 찾기 실패:", hide_key(e))
 
     # 규제지역 변경 뉴스 (하루 한 번)
     if state.get("reg_news_day") != TODAY.isoformat():
@@ -1047,7 +1225,10 @@ def main():
     # 기록 남기기 (아직 진행 중인 공고는 날짜를 새로 적어서, 오래돼도 다시 알리지 않게)
     for n in results:
         state["seen"][n["id"]] = TODAY.isoformat()
-    for n in picked:
+    # SH·iH·GH 는 전에 알린 공고라도 마감일을 새로 알게 되면 '오늘 마감' 알림 목록에 넣어요
+    later = [n for n in current if n not in picked and n["id"] not in state["tracked"]
+             and n["source"].startswith(("SH", "iH", "GH")) and n.get("end") and n["end"] >= TODAY]
+    for n in picked + later:
         if n.get("sp_start") or n.get("end"):
             state["tracked"][n["id"]] = {
                 "title": n["title"], "url": n["url"],
