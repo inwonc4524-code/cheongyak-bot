@@ -5,6 +5,9 @@ on:
     # 한국 시간 7시, 10시, 13시, 16시, 19시, 22시 (3시간마다)
     # (UTC 기준으로 적어야 해서 9시간 빼서 적었어요)
     - cron: "17 22,1,4,7,10,13 * * *"
+    # 백업 예약: 40분 뒤에 한 번 더 깨어나요. GitHub가 위 예약을 빼먹었을 때만 실제로 실행해요.
+    # (예약 지킴이를 따로 두지 않고 이 봇 안에서 대신해요)
+    - cron: "57 22,1,4,7,10,13 * * *"
   workflow_dispatch:
     inputs:
       test:
@@ -29,14 +32,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 백업 예약이면 빠진 실행인지 살피기
+        id: gate
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          # 백업 예약(57분)일 때, 최근 100분 안에 실행된 기록이 있으면 할 일이 없으니 쉬어요
+          if [ "$SCHEDULE" = "57 22,1,4,7,10,13 * * *" ]; then
+            python3 - <<'PY'
+          import json, datetime as dt, os
+          try:
+              last = json.load(open("seen.json", encoding="utf-8")).get("last_run")
+              gap = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(last)).total_seconds() / 60
+          except Exception:
+              gap = 9999
+          skip = gap < 100
+          print(f"마지막 실행 후 {gap:.0f}분 지남 →", "정상 실행이 있었으니 쉬어요" if skip else "빠진 실행을 대신해요")
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"skip={'true' if skip else 'false'}\n")
+          PY
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-python@v5
+        if: steps.gate.outputs.skip != 'true'
         with:
           python-version: "3.12"
 
       - name: 필요한 도구 설치
+        if: steps.gate.outputs.skip != 'true'
         run: pip install -r requirements.txt
 
       - name: 봇 실행
+        if: steps.gate.outputs.skip != 'true'
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
@@ -52,7 +80,7 @@ jobs:
 
       - name: 본 공고 기록 저장
         # 알림 하나가 실패해서 위 단계가 빨간 X 가 돼도, 본 공고 기록은 꼭 저장해요 (같은 알림 또 오지 않게)
-        if: always()
+        if: always() && steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "cheongyak-bot"
           git config user.email "cheongyak-bot@users.noreply.github.com"
