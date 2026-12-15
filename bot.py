@@ -548,7 +548,7 @@ def fetch_ih():
     if "인천" not in REGIONS:
         return []
     pages = SETTINGS.get("iH_게시판", ["https://www.ih.co.kr"])
-    rows, opened, errs = [], 0, []
+    rows, opened, errs, card_count = [], 0, [], 0
     for url in pages:
         try:
             r = requests.get(url, headers=HEADERS, timeout=12)
@@ -559,6 +559,14 @@ def fetch_ih():
         if not r.encoding or r.encoding.lower() == "iso-8859-1":
             r.encoding = r.apparent_encoding
         opened += 1
+        if "jugeo.co.kr" in url:
+            # 주거나침반: iH 카드만 (아래쪽 '비슷한 공고'의 LH·GH 공고는 빼요)
+            cards = jugeo_cards(r.text, url, "IH")
+            card_count += len(cards)
+            rows.extend({"title": c["title"], "row": f"{c['place']} {c['title']}", "posted": None,
+                         "url": c["url"], "end": c["end"]}
+                        for c in cards if not (c["end"] and c["end"] < TODAY))
+            continue
         found = ih_rows(r.text, url)
         if not found:
             # 첫 화면이면 '모집공고' 게시판 링크를 찾아 한 번 더 들어감
@@ -599,11 +607,11 @@ def fetch_ih():
             "sp_start": None, "sp_end": None, "end": row.get("end"),
             "posted": row["posted"], "url": row["url"],
         })
-    RAW["iH(인천도시공사)"] = len(rows)
-    IH_DIAG = f"(모집 글 {len(rows)}개 중 신혼부부용 {kept}개)" + (f" · 못 연 곳: {', '.join(errs)}" if errs else "")
+    RAW["iH(인천도시공사)"] = max(len(rows), card_count)   # 마감된 공고도 읽었으면 '읽기는 됨'
+    IH_DIAG = f"(모집 글 {len(rows)}개 중 신혼부부용 {kept}개" + (f", 주거나침반 iH 공고 {card_count}개 읽음" if card_count else "") + ")" + (f" · 못 연 곳: {', '.join(errs)}" if errs else "")
     if not opened:
         raise RuntimeError("iH 공고를 볼 수 있는 곳을 하나도 못 열었어요: " + ", ".join(errs))
-    if opened and not rows:
+    if opened and not rows and not card_count:
         raise RuntimeError("페이지는 열렸는데 모집공고 글을 못 찾았어요")
     return out
 
@@ -622,6 +630,32 @@ def ko_date(m):
         return None
 
 
+def jugeo_cards(html, base, agency):
+    """주거나침반 페이지의 공고 카드(기관 표시 · 지역 · 제목 · 마감일)를 읽어요.
+    페이지 아래쪽 '비슷한 공고'에는 다른 기관(LH·GH 등) 공고도 섞여 있어서, 기관 표시가 맞는 카드만 가져요."""
+    soup = BeautifulSoup(html, "html.parser")
+    cards = []
+    for a in soup.find_all("a", href=True):
+        h3 = a.find("h3")
+        if not h3:
+            continue
+        badge = a.find("div", string=re.compile(r"^\s*[A-Za-z]{2,4}\s*$"))
+        if not badge or badge.get_text(strip=True).upper() != agency:
+            continue
+        title = " ".join(h3.get_text(" ", strip=True).split())
+        spans = [" ".join(s.get_text(" ", strip=True).split()) for s in a.find_all("span")]
+        place = next((s for s in spans if "·" in s or "도" in s or "시" in s), "")
+        end = start = None
+        for s in spans:
+            if s.startswith("마감"):
+                end = ko_date(re.search(KO_DATE, s))
+            elif "접수" in s and "시작" in s:
+                start = ko_date(re.search(KO_DATE, s))
+        cards.append({"title": title, "place": place, "start": start, "end": end,
+                      "url": requests.compat.urljoin(base, a["href"])})
+    return cards
+
+
 def fetch_gh():
     global GH_DIAG
     if "경기" not in REGIONS:
@@ -637,22 +671,7 @@ def fetch_gh():
             continue
         if not r.encoding or r.encoding.lower() == "iso-8859-1":
             r.encoding = r.apparent_encoding
-        soup = BeautifulSoup(r.text, "html.parser")
-        for a in soup.find_all("a", href=True):
-            h3 = a.find("h3")
-            if not h3:
-                continue
-            title = " ".join(h3.get_text(" ", strip=True).split())
-            spans = [" ".join(s.get_text(" ", strip=True).split()) for s in a.find_all("span")]
-            place = next((s for s in spans if "경기" in s), "경기")
-            end = start = None
-            for s in spans:
-                if s.startswith("마감"):
-                    end = ko_date(re.search(KO_DATE, s))
-                elif "접수" in s and "시작" in s:
-                    start = ko_date(re.search(KO_DATE, s))
-            cards.append({"title": title, "place": place, "start": start, "end": end,
-                          "url": requests.compat.urljoin(url, a["href"])})
+        cards.extend(jugeo_cards(r.text, url, "GH"))
     out = []
     for c in cards:
         if c["end"] and c["end"] < TODAY:
