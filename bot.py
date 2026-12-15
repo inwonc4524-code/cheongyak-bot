@@ -332,11 +332,18 @@ def walk_rows(obj):
 
 def lh_get(params):
     """공공데이터포털이 가끔 30초 넘게 늦어서(2026-11-15 아침 ReadTimeout), 한 번 더 기다려 봐요.
-    두 번 모두 https 주소로 보내요 (http 는 API 키가 암호 없이 오가서 뺐어요)."""
+    두 번 모두 https 주소로 보내요 (http 는 API 키가 암호 없이 오가서 뺐어요).
+    연결이 끊기는 오류(ConnectionError)는 금방 끝나고 잠깐 뒤엔 다시 되는 일이 많아서
+    (2026-12-15 22:33 주거복지·접수중), 조금 쉬었다가 한 번 더 물어봐요."""
     last_err = None
-    for url, timeout in ((LH_URL, TIMEOUT), (LH_URL, 60)):
+    tries = ((TIMEOUT, 0), (60, 3), (60, 8))
+    for i, (timeout, rest) in enumerate(tries):
+        cut = isinstance(last_err, requests.ConnectionError) and not isinstance(last_err, requests.Timeout)
+        if i == 2 and not cut:
+            break   # 세 번째는 연결 끊김일 때만 (늦어서 실패한 거면 더 기다리지 않아요)
+        time.sleep(rest)
         try:
-            r = requests.get(url, params=params, headers=HEADERS, timeout=timeout)
+            r = requests.get(LH_URL, params=params, headers=HEADERS, timeout=timeout)
             r.raise_for_status()
             return r.json()
         except (requests.RequestException, ValueError) as e:
