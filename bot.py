@@ -98,6 +98,16 @@ def md(d):
     return f"{d.month}/{d.day}({'월화수목금토일'[d.weekday()]})"
 
 
+def hide_key(text):
+    """오류 문장 안에 API 키(공공데이터 열쇠)가 섞여 있으면 *** 로 가려요.
+    저장소가 공개라서 Actions 기록·health.json·알림에 키가 보이면 안 돼요."""
+    text = str(text)
+    if API_KEY:
+        for k in {API_KEY, requests.utils.quote(API_KEY, safe=""), requests.utils.quote(API_KEY)}:
+            text = text.replace(k, "***")
+    return re.sub(r"(serviceKey=)[^&\s]+", r"\1***", text)
+
+
 def short_id(text):
     return hashlib.md5(text.encode("utf-8")).hexdigest()[:12]
 
@@ -302,7 +312,7 @@ def fetch_applyhome():
 
 
 # ───────────────────────── 2) LH청약플러스 ─────────────────────────
-LH_URL = "http://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"
+LH_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1"
 LH_TYPES = {"05": "분양주택", "39": "신혼희망타운", "06": "임대주택", "13": "주거복지"}
 
 
@@ -320,9 +330,9 @@ def walk_rows(obj):
 
 def lh_get(params):
     """공공데이터포털이 가끔 30초 넘게 늦어서(2026-11-15 아침 ReadTimeout), 한 번 더 기다려 봐요.
-    https 주소로 먼저, 안 되면 예전 http 주소로."""
+    두 번 모두 https 주소로 보내요 (http 는 API 키가 암호 없이 오가서 뺐어요)."""
     last_err = None
-    for url, timeout in ((LH_URL.replace("http://", "https://"), TIMEOUT), (LH_URL, 60)):
+    for url, timeout in ((LH_URL, TIMEOUT), (LH_URL, 60)):
         try:
             r = requests.get(url, params=params, headers=HEADERS, timeout=timeout)
             r.raise_for_status()
@@ -547,7 +557,12 @@ def fetch_ih():
                 t = a.get_text(" ", strip=True)
                 if ("모집공고" in t or "분양" in t and "임대" in t) and not a["href"].startswith("javascript"):
                     sub = requests.compat.urljoin(url, a["href"])
-                    r2 = requests.get(sub, headers=HEADERS, timeout=TIMEOUT)
+                    try:
+                        r2 = requests.get(sub, headers=HEADERS, timeout=TIMEOUT)
+                    except requests.RequestException as e:
+                        # 하위 게시판 하나가 안 열려도 iH 전체를 실패로 만들지 않아요
+                        errs.append(f"{sub.split('/')[2]}(하위): {type(e).__name__}")
+                        continue
                     if r2.ok:
                         if not r2.encoding or r2.encoding.lower() == "iso-8859-1":
                             r2.encoding = r2.apparent_encoding
@@ -643,7 +658,9 @@ def fetch_reg_news():
             if not re.search(r"서울|경기|인천|수도권|[가-힣]{1,4}(시|구|군)", title):
                 continue
             try:
-                when = parsedate_to_datetime(item.pubDate.get_text()).date()
+                # html.parser 는 태그 이름을 소문자로 바꿔서 'pubdate' 로 찾아야 해요
+                pub = item.find("pubdate") or item.find("pubDate")
+                when = parsedate_to_datetime(pub.get_text(strip=True)).date()
                 if when < TODAY - dt.timedelta(days=7):
                     continue
             except Exception:
@@ -668,7 +685,7 @@ ADDR_RE = re.compile(
     r"((?:서울특별시|서울시|서울|경기도|경기|인천광역시|인천)\s*[가-힣]{1,5}(?:시|군|구)"
     r"(?:\s*[가-힣]{1,5}구)?(?:\s*[가-힣0-9]{1,10}(?:동|읍|면|리|로|길|지구|블록))?)")
 ADDR_KEYS = ("소재지", "위치", "주소", "단지위치", "공급위치", "대상지")
-LH_DTL_URL = "http://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"
+LH_DTL_URL = "https://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1"
 
 
 def addr_from_text(text):
@@ -747,13 +764,27 @@ def reg_status(n):
         if districts and any(d in text for d in districts):
             return "규제"
         if city in text:
-            return "규제" if not districts else "일부 규제"
+            if not districts:
+                return "규제"
+            # 'OO시 OO구' 가 보이는데 그 구가 규제 목록에 없으면 비규제
+            gu = re.search(city + r"(?:시)?\s*([가-힣]{1,4}구)", text)
+            return "비규제" if gu else "일부 규제"
     if "인천" in text or "경기" in text:
         return "비규제"
     return ""
 
 
+def is_rental(n):
+    """빌려 사는 집(임대) 공고인지. 분양전환 임대도 처음엔 빌려 사는 집이라 임대로 봐요."""
+    text = f"{n.get('kind', '')} {n.get('title', '')}"
+    rental = any(w in text for w in ("임대", "행복주택", "장기전세", "미리내집"))
+    sale = "분양" in text.replace("분양전환", "")
+    return rental and not sale
+
+
 def reg_line(n):
+    if is_rental(n):
+        return None  # 임대는 집을 사는 게 아니라서 대출 비율(LTV) 줄이 필요 없어요
     st = reg_status(n)
     return {
         "규제": "🏛️ 규제지역 → 대출 LTV 40% (집값의 40%까지 빌릴 수 있어요. 처음 집 사면 70%)",
@@ -909,13 +940,13 @@ def main():
                 + (f" {IH_DIAG}" if name.startswith("iH") else "") + (
                 f" {LH_DIAG}" if name.startswith("LH") and LH_DIAG else "")
         except Exception as e:  # 한 사이트가 고장 나도 나머지는 계속
-            status[name] = f"❌ {type(e).__name__}: {str(e)[:120]}"
+            status[name] = f"❌ {type(e).__name__}: {hide_key(e)[:120]}"
     mc_items = []
     try:
         mc_items, mc_diag = fetch_multicultural()
         status["다문화 게시판"] = f"✅ {mc_diag}"
     except Exception as e:
-        status["다문화 게시판"] = f"❌ {str(e)[:150]}"
+        status["다문화 게시판"] = f"❌ {hide_key(e)[:150]}"
     print("사이트 상태:", status, "| 읽은 전체 공고 수:", RAW)
     try:
         save_health(status)
@@ -941,7 +972,7 @@ def main():
             try:
                 infos[n["id"]] = applyhome_models(n["house_no"])
             except Exception as e:
-                print("주택형 정보 실패:", n["title"], e)
+                print("주택형 정보 실패:", n["title"], hide_key(e))
 
     # 신혼 특별공급이 확실히 없는 청약홈 공고는 빼기
     def wanted(n):

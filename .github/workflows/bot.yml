@@ -51,6 +51,8 @@ jobs:
           python bot.py $ARGS
 
       - name: 본 공고 기록 저장
+        # 알림 하나가 실패해서 위 단계가 빨간 X 가 돼도, 본 공고 기록은 꼭 저장해요 (같은 알림 또 오지 않게)
+        if: always()
         run: |
           git config user.name "cheongyak-bot"
           git config user.email "cheongyak-bot@users.noreply.github.com"
