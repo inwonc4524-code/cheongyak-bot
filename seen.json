@@ -151,7 +151,12 @@
   "IH-ea25b540dcea": "2026-12-15",
   "IH-36fa298b36b0": "2026-12-15",
   "IH-b4e8a5e3a45d": "2026-12-15",
-  "IH-d9dc3aadaf16": "2026-12-15"
+  "IH-d9dc3aadaf16": "2026-12-15",
+  "GH-ec143d4d2a35": "2026-12-15",
+  "GH-5485c7250eff": "2026-12-15",
+  "GH-2d09cf4c878d": "2026-12-15",
+  "GH-fcde68b06957": "2026-12-15",
+  "GH-b786f793c768": "2026-12-15"
  },
  "tracked": {
   "LH-2015122300021086": {
@@ -286,6 +291,69 @@
    "sp_start": null,
    "sp_end": null,
    "end": "2027-01-05"
+  },
+  "SH-c3ba1c79fc32": {
+   "title": "동작구 신혼부부(수요자맞춤형)주택 잔여세대 입주자 모집 공고",
+   "url": "https://www.i-sh.co.kr/main/lay2/program/S1T294C295/www/brd/m_241/view.do?seq=314821",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2027-01-04"
+  },
+  "GH-ec143d4d2a35": {
+   "title": "(남양주)남광신우부영7(59형) 장기전세주택 입주자 및 예비입주자 모집",
+   "url": "https://jugeo.co.kr/announcements/94068a2c-628b-4922-b459-c26dccb1c848",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-17"
+  },
+  "GH-5485c7250eff": {
+   "title": "(고양)대곡역 두산위브(34형) 장기전세주택 예비입주자 모집",
+   "url": "https://jugeo.co.kr/announcements/df1f9b1b-fde1-49ae-b321-8fb47132decf",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-24"
+  },
+  "GH-2d09cf4c878d": {
+   "title": "의정부역푸르지오더센트럴(39형) 장기전세주택 입주자 및 예비입주자 모집",
+   "url": "https://jugeo.co.kr/announcements/2bf6e005-49c0-4967-b99c-d255417664e4",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-24"
+  },
+  "GH-fcde68b06957": {
+   "title": "힐스테이트 구리역(59형) 장기전세주택 입주자 및 예비입주자 모집",
+   "url": "https://jugeo.co.kr/announcements/d65f9e4b-ccfd-4edf-b90c-1d1a0e460fce",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-24"
+  },
+  "GH-b786f793c768": {
+   "title": "e편한세상초지역센트럴포레(59형) 장기전세주택 예비입주자 모집",
+   "url": "https://jugeo.co.kr/announcements/afbfbc27-37bf-4d28-8b49-7d6422368c73",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-24"
+  },
+  "IH-ea25b540dcea": {
+   "title": "[전남광주통합특별시 북구] 기존주택 등 매입임대주택 예비입주자 모집 공고 LH · 매입임대 · 광주광역시 다른 지역 · 다른 유형 — 보증금 정",
+   "url": "https://jugeo.co.kr/announcements/3fbb93ee-2993-4917-806b-b2781d8ed219",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-15"
+  },
+  "IH-36fa298b36b0": {
+   "title": "e편한세상초지역센트럴포레(59형) 장기전세주택 예비입주자 모집 GH · 장기전세 · 경기도 접수 예정 · 다른 지역 e편한세상 초지역 센트럴포레",
+   "url": "https://jugeo.co.kr/announcements/afbfbc27-37bf-4d28-8b49-7d6422368c73",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-24"
+  },
+  "IH-b4e8a5e3a45d": {
+   "title": "[경기남부] 집주인 임대주택 예비입주자 모집공고 LH · 공공임대 · 경기도 접수 예정 · 다른 지역 경기 안성시 대덕면 대학11길 29 1형 ",
+   "url": "https://jugeo.co.kr/announcements/db25b065-1384-4e95-8687-2b7ce432778a",
+   "sp_start": null,
+   "sp_end": null,
+   "end": "2026-12-22"
   }
  },
  "reminded": {
@@ -342,12 +410,13 @@
   "LH-0000061211:end_day": "2026-12-10",
   "LH-2015122300021137:end_day": "2026-12-10",
   "LH-0000061217:end_day": "2026-12-10",
-  "LH-2015122300021145:end_day": "2026-12-15"
+  "LH-2015122300021145:end_day": "2026-12-15",
+  "IH-ea25b540dcea:end_day": "2026-12-15"
  },
  "warned": {
   "last": "2026-12-07"
  },
- "last_run": "2026-12-15T16:41+09:00",
+ "last_run": "2026-12-15T22:31+09:00",
  "mc_seen": {},
  "mc_initialized": true,
  "rn_seen": {
@@ -359,5 +428,52 @@
  },
  "rn_initialized": true,
  "reg_news_day": "2026-12-15",
- "ih_initialized": true
+ "ih_initialized": true,
+ "dl_checked": {
+  "GH-5485c7250eff": {
+   "end": "2026-12-24",
+   "day": "2026-12-15"
+  },
+  "GH-2d09cf4c878d": {
+   "end": "2026-12-24",
+   "day": "2026-12-15"
+  },
+  "GH-fcde68b06957": {
+   "end": "2026-12-24",
+   "day": "2026-12-15"
+  },
+  "GH-b786f793c768": {
+   "end": "2026-12-24",
+   "day": "2026-12-15"
+  },
+  "SH-c3ba1c79fc32": {
+   "end": "2027-01-04",
+   "day": "2026-12-15"
+  },
+  "IH-ea25b540dcea": {
+   "end": "2026-12-15",
+   "day": "2026-12-15"
+  },
+  "IH-36fa298b36b0": {
+   "end": "2026-12-24",
+   "day": "2026-12-15"
+  },
+  "IH-b4e8a5e3a45d": {
+   "end": "2026-12-22",
+   "day": "2026-12-15"
+  },
+  "IH-d9dc3aadaf16": {
+   "end": null,
+   "day": "2026-12-15"
+  },
+  "IH-4f104090250d": {
+   "end": null,
+   "day": "2026-12-15"
+  },
+  "IH-358c2b9bb48a": {
+   "end": null,
+   "day": "2026-12-15"
+  }
+ },
+ "gh_initialized": true
 }
