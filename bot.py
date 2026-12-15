@@ -855,8 +855,8 @@ def loan_line(info):
     if not info or not info.get("cheap"):
         return None
     note = {"확인 완료": "쓸 수 있어요 ✅",
-            "해당 안 됨": "(은행 확인 결과 해당 안 됨)"}.get(LOAN_STATUS, "(은행 확인 필요)")
-    return f"⭐ 대출쿠폰 가능한 집: {', '.join(info['cheap'][:3])} → 청년주택드림대출 {note}"
+            "해당 안 됨": "은행 확인 결과 해당 안 돼요."}.get(LOAN_STATUS, "은행 확인이 필요해요.")
+    return f"⭐ 저금리 대출(청년주택드림대출) 가능 주택형: {', '.join(info['cheap'][:3])} → {note}"
 
 
 # ───────────────────────── 주소 찾기 (공고 안을 들여다봄) ─────────────────────────
@@ -966,9 +966,9 @@ def reg_line(n):
         return None  # 임대는 집을 사는 게 아니라서 대출 비율(LTV) 줄이 필요 없어요
     st = reg_status(n)
     return {
-        "규제": "🏛️ 규제지역 → 대출 LTV 40% (집값의 40%까지 빌릴 수 있어요. 처음 집 사면 70%)",
-        "비규제": "🏛️ 비규제지역 → 대출 LTV 70% (집값의 70%까지 빌릴 수 있어요. 처음 집 사면 70%)",
-        "일부 규제": "🏛️ 이 시는 일부 구만 규제지역이에요 → 공고문 주소 확인",
+        "규제": "🏛️ 규제지역이에요. LTV(집값 대비 대출 한도)는 40%예요. 생애 첫 집이면 70%까지 돼요.",
+        "비규제": "🏛️ 비규제지역이에요. LTV(집값 대비 대출 한도)는 70%예요.",
+        "일부 규제": "🏛️ 이 시는 일부 구만 규제지역이에요. 공고문에서 정확한 주소를 확인하세요.",
     }.get(st)
 
 
@@ -979,69 +979,72 @@ def reg_tag(n):
 def price_line(n, info):
     if info and info.get("min_price"):
         lo, hi = info["min_price"] / 10000, (info.get("max_price") or info["min_price"]) / 10000
-        return (f"💰 얼마: 집값 약 {lo:.1f}억" + (f" ~ {hi:.1f}억" if hi - lo >= 0.05 else "")
-                + " (분양가: 새 집을 처음 파는 값)")
+        return (f"💰 얼마: 분양가(새 아파트를 처음 파는 값) 약 {lo:.1f}억" + (f" ~ {hi:.1f}억" if hi - lo >= 0.05 else "")
+                + "이에요.")
     text = f"{n.get('kind', '')} {n.get('title', '')}"
     if "분양" in text or "신혼희망" in text or "뉴:홈" in text or "뉴홈" in text:
-        return "💰 얼마: 공고문에서 확인해 주세요"
+        return "💰 얼마: 분양가(새 아파트를 처음 파는 값)는 공고문에서 확인하세요."
     if "임대" in text or "행복주택" in text:
-        return "💰 얼마: 사서 갖는 집이 아니라 빌려 사는 집이에요 (임대: 보증금과 월세를 내요). 금액은 공고문 확인"
+        return "💰 얼마: 임대(사지 않고 빌려 사는 집)예요. 보증금과 월세를 내요. 금액은 공고문에서 확인하세요."
     return None
 
 
 def who_line(n):
-    """누가 신청할 수 있는지 쉬운 말로. 공고마다 세부 조건이 달라서 큰 기준만 적어요."""
+    """누가 신청할 수 있는지 짧게. 공고마다 세부 조건이 달라서 큰 기준만 적어요."""
     text = f"{n.get('kind', '')} {n.get('title', '')}"
     if "다문화" in text:
-        who = "다문화가족 (외국 국적 배우자가 있는 가족)"
+        who = "다문화가족(외국 국적 배우자가 있는 가족)이에요."
     elif "신혼희망" in text:
-        who = "집이 없는(무주택) 신혼부부 (결혼한 지 7년 안) 또는 6살 이하 아이가 있는 가족"
+        who = "무주택(집이 없는) 신혼부부예요. 결혼 7년 이내이거나 6세 이하 자녀가 있으면 돼요."
     elif "행복주택" in text:
-        who = "집이 없는(무주택) 청년·신혼부부 등"
+        who = "무주택(집이 없는) 청년, 신혼부부 등이에요."
     elif any(k in text for k in ("국민임대", "영구임대", "매입임대", "전세임대", "임대")):
-        who = "집이 없고(무주택) 소득(버는 돈)과 재산이 기준보다 적은 가족"
+        who = "무주택 가구 중 소득(버는 돈)과 자산(가진 재산)이 기준 이하인 가구예요."
     elif "민영" in text:
-        who = "청약통장(집 신청용 통장)이 있는 사람. 특별공급(따로 먼저 뽑는 몫)은 집이 없는(무주택) 사람"
+        who = ("청약통장(아파트 신청에 쓰는 저축 통장)이 있으면 돼요. "
+               "특별공급(일부 물량을 따로 먼저 뽑는 것)은 무주택자만 가능해요.")
     elif any(k in text for k in ("공공", "국민", "뉴:홈", "뉴홈", "분양")):
-        who = "집이 없는(무주택) 세대, 청약통장(집 신청용 통장)이 있어야 해요"
+        who = "무주택 세대(집이 없는 가구)여야 하고, 청약통장(아파트 신청에 쓰는 저축 통장)이 필요해요."
     else:
-        return "🙋 누가: 공고문에서 확인해 주세요"
-    return f"🙋 누가: {who} (자세한 조건은 공고문 확인)"
+        return "🙋 누가: 공고문에서 확인하세요."
+    return f"🙋 누가: {who} 세부 조건은 공고문에서 확인하세요."
 
 
 def build_message(n, info=None):
     lines = [f"🏠 {n['title']}"]
+    if "다문화" in n["title"]:
+        lines.append("🌏 다문화가족 대상 공고예요!")
+    # 1) 어디 → 2) 얼마 → 3) 언제 → 4) 누가 순서로 먼저 보여 줘요
     if n.get("address"):
         lines.append(f"📍 어디: {n['address']}")
     elif n.get("address_found") is False:
-        lines.append("📍 어디: 공고문에서 확인해 주세요")
-    lines.append(f"🏷️ {n['kind']} · {n['source']}")
-    rl = reg_line(n)
-    if rl:
-        lines.append(rl)
+        lines.append("📍 어디: 공고문에서 확인하세요.")
     pl = price_line(n, info)
     if pl:
         lines.append(pl)
+    if n.get("sp_start"):
+        lines.append(f"📅 언제: 특별공급(일부 물량을 따로 먼저 뽑는 것) 접수 {md(n['sp_start'])} ~ {md(n.get('sp_end') or n['sp_start'])}")
+    elif n.get("end"):
+        lines.append(f"📅 언제: " + (f"{md(n['start'])} ~ " if n.get("start") else "") + f"{md(n['end'])} 접수예요. {md(n['end'])}이 마감일이에요.")
+    elif n.get("start"):
+        lines.append(f"📅 언제: {md(n['start'])}부터 접수해요. 마감일은 공고문에서 확인하세요.")
+    lines.append(who_line(n))
+    # 그 밖의 정보
+    lines.append(f"🏷️ 종류: {n['kind']} · 출처: {n['source']}")
+    rl = reg_line(n)
+    if rl:
+        lines.append(rl)
     if info:
         if info.get("newlywed"):
-            lines.append(f"💑 신혼부부 특별공급: {info['newlywed']}세대")
+            lines.append(f"💑 신혼부부 특별공급: {info['newlywed']}세대(가구)를 따로 뽑아요.")
         if info.get("instt") and "공공" in str(n.get("kind")):
-            lines.append(f"🌏 기관추천 특별공급: {info['instt']}세대 (다문화가족 물량이 여기 들어 있을 수 있어요. 공고문 확인)")
-    if n.get("sp_start"):
-        lines.append(f"📅 언제: 특별공급(따로 먼저 뽑는 몫) 신청 {md(n['sp_start'])} ~ {md(n.get('sp_end') or n['sp_start'])}")
-    elif n.get("end"):
-        lines.append(f"📅 언제: " + (f"{md(n['start'])} ~ " if n.get("start") else "") + f"{md(n['end'])}까지 신청 (마감일)")
-    elif n.get("start"):
-        lines.append(f"📅 언제: {md(n['start'])}부터 신청 (마감일은 공고문 확인)")
-    lines.append(who_line(n))
+            lines.append(f"🌏 기관추천 특별공급: {info['instt']}세대예요. 다문화가족 물량이 여기 들어 있을 수 있어요(공고문 확인).")
     if n.get("winner"):
-        lines.append(f"🎉 당첨 발표(뽑힌 사람 알려 주는 날): {md(n['winner'])}")
+        lines.append(f"🎉 당첨자 발표: {md(n['winner'])}")
     ll = loan_line(info)
     if ll:
         lines.append(ll)
-    if "다문화" in n["title"]:
-        lines.insert(1, "🌏 다문화가족 대상 공고예요!")
-    lines.append("👉 알림을 누르면 공고가 열려요")
+    lines.append("👉 알림을 누르면 공고문이 열려요.")
     return "\n\n".join(lines)
 
 
@@ -1063,7 +1066,7 @@ def send_reminders(state):
             if date and date == when and key not in state["reminded"]:
                 if kind == "end_day" and t.get("sp_start") and parse_date(t.get("sp_end")) != date:
                     continue  # 일반공급 마감은 신혼부부에게 덜 중요해서 생략
-                notify(title, f"🏠 {t['title']}\n\n📅 {md(date)}\n\n👉 눌러서 공고 보기",
+                notify(title, f"🏠 {t['title']}\n\n📅 {md(date)}\n\n👉 알림을 누르면 공고문이 열려요.",
                        click=t.get("url"), tags=["alarm_clock"], priority=4)
                 state["reminded"][key] = TODAY.isoformat()
 
