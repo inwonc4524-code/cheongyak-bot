@@ -756,8 +756,8 @@ def reg_status(n):
 def reg_line(n):
     st = reg_status(n)
     return {
-        "규제": "🏛️ 규제지역 → 대출 LTV 40% (생애최초 70%)",
-        "비규제": "🏛️ 비규제지역 → 대출 LTV 70% (생애최초 70%)",
+        "규제": "🏛️ 규제지역 → 대출 LTV 40% (집값의 40%까지 빌릴 수 있어요. 처음 집 사면 70%)",
+        "비규제": "🏛️ 비규제지역 → 대출 LTV 70% (집값의 70%까지 빌릴 수 있어요. 처음 집 사면 70%)",
         "일부 규제": "🏛️ 이 시는 일부 구만 규제지역이에요 → 공고문 주소 확인",
     }.get(st)
 
@@ -769,19 +769,42 @@ def reg_tag(n):
 def price_line(n, info):
     if info and info.get("min_price"):
         lo, hi = info["min_price"] / 10000, (info.get("max_price") or info["min_price"]) / 10000
-        return f"💰 분양가: 약 {lo:.1f}억" + (f" ~ {hi:.1f}억" if hi - lo >= 0.05 else "")
+        return (f"💰 얼마: 집값 약 {lo:.1f}억" + (f" ~ {hi:.1f}억" if hi - lo >= 0.05 else "")
+                + " (분양가: 새 집을 처음 파는 값)")
     text = f"{n.get('kind', '')} {n.get('title', '')}"
     if "분양" in text or "신혼희망" in text or "뉴:홈" in text or "뉴홈" in text:
-        return "💰 분양가: 공고문에서 확인해 주세요"
-    return None  # 임대는 분양가가 없어요
+        return "💰 얼마: 공고문에서 확인해 주세요"
+    if "임대" in text or "행복주택" in text:
+        return "💰 얼마: 사서 갖는 집이 아니라 빌려 사는 집이에요 (임대: 보증금과 월세를 내요). 금액은 공고문 확인"
+    return None
+
+
+def who_line(n):
+    """누가 신청할 수 있는지 쉬운 말로. 공고마다 세부 조건이 달라서 큰 기준만 적어요."""
+    text = f"{n.get('kind', '')} {n.get('title', '')}"
+    if "다문화" in text:
+        who = "다문화가족 (외국 국적 배우자가 있는 가족)"
+    elif "신혼희망" in text:
+        who = "집이 없는(무주택) 신혼부부 (결혼한 지 7년 안) 또는 6살 이하 아이가 있는 가족"
+    elif "행복주택" in text:
+        who = "집이 없는(무주택) 청년·신혼부부 등"
+    elif any(k in text for k in ("국민임대", "영구임대", "매입임대", "전세임대", "임대")):
+        who = "집이 없고(무주택) 소득(버는 돈)과 재산이 기준보다 적은 가족"
+    elif "민영" in text:
+        who = "청약통장(집 신청용 통장)이 있는 사람. 특별공급(따로 먼저 뽑는 몫)은 집이 없는(무주택) 사람"
+    elif any(k in text for k in ("공공", "국민", "뉴:홈", "뉴홈", "분양")):
+        who = "집이 없는(무주택) 세대, 청약통장(집 신청용 통장)이 있어야 해요"
+    else:
+        return "🙋 누가: 공고문에서 확인해 주세요"
+    return f"🙋 누가: {who} (자세한 조건은 공고문 확인)"
 
 
 def build_message(n, info=None):
     lines = [f"🏠 {n['title']}"]
     if n.get("address"):
-        lines.append(f"📍 {n['address']}")
+        lines.append(f"📍 어디: {n['address']}")
     elif n.get("address_found") is False:
-        lines.append("📍 주소: 공고문에서 확인해 주세요")
+        lines.append("📍 어디: 공고문에서 확인해 주세요")
     lines.append(f"🏷️ {n['kind']} · {n['source']}")
     rl = reg_line(n)
     if rl:
@@ -795,11 +818,12 @@ def build_message(n, info=None):
         if info.get("instt") and "공공" in str(n.get("kind")):
             lines.append(f"🌏 기관추천 특별공급: {info['instt']}세대 (다문화가족 물량이 여기 들어 있을 수 있어요. 공고문 확인)")
     if n.get("sp_start"):
-        lines.append(f"📅 특별공급 접수: {md(n['sp_start'])} ~ {md(n.get('sp_end') or n['sp_start'])}")
+        lines.append(f"📅 언제: 특별공급(따로 먼저 뽑는 몫) 신청 {md(n['sp_start'])} ~ {md(n.get('sp_end') or n['sp_start'])}")
     elif n.get("end"):
-        lines.append(f"📅 마감: {md(n['end'])}")
+        lines.append(f"📅 언제: {md(n['end'])}까지 신청 (마감일)")
+    lines.append(who_line(n))
     if n.get("winner"):
-        lines.append(f"🎉 당첨 발표: {md(n['winner'])}")
+        lines.append(f"🎉 당첨 발표(뽑힌 사람 알려 주는 날): {md(n['winner'])}")
     ll = loan_line(info)
     if ll:
         lines.append(ll)
