@@ -2,7 +2,7 @@
 
 ## 이 봇은 무슨 일을 하나요?
 
-봇은 **매일 아침 8시와 저녁 6시**에 청약 사이트들을 대신 둘러보는 **심부름꾼**이에요.
+봇은 **매일 오전 11시 59분과 오후 7시**, 하루 두 번 청약 사이트들을 대신 둘러보는 **심부름꾼**이에요.
 
 1. **청약홈**, **LH청약플러스**, **SH**에 새 공고가 올라왔는지 봐요.
 2. **서울·경기**에 있는, **신혼부부가 신청할 수 있는** 공고만 골라요.
@@ -82,6 +82,40 @@ ntfy가 가끔 늦거나 멈출 때를 대비해서 **같은 알림을 텔레그
 5. Actions 에서 **Run workflow** 로 시험 실행하면 🧪 연결 점검 알림이 ntfy와 텔레그램 양쪽에 와요.
    - 텔레그램 알림에는 **👉 공고 열기** 버튼이 붙어요.
    - 점검 경고 같은 덜 중요한 알림은 텔레그램에서 소리 없이 와요.
+
+
+### 8. 바깥 서비스가 봇을 깨우게 하기 (선택, 약 10분)
+GitHub 예약(정해진 시간에 저절로 도는 것)은 가끔 늦거나 빠져요.
+그래서 **바깥 알람 서비스**가 30분 뒤에 봇을 한 번 더 깨우게 해 둬요.
+봇이 이미 돌았으면(최근 100분 안) 그냥 쉬고, 빠졌을 때만 대신 돌아요.
+같은 알림이 두 번 오지는 않아요.
+
+**① GitHub 열쇠(토큰) 만들기**
+1. GitHub 오른쪽 위 내 사진 → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
+2. 이름: `cheongyak-wake` / 만료일: 1년
+3. **Repository access** → **Only select repositories** → `cheongyak-bot` 하나만 골라요.
+4. **Permissions → Actions** 를 **Read and write** 로 바꿔요. 다른 건 건드리지 않아요.
+5. 만든 토큰(`github_pat_...`)을 복사해요. **남에게 보여주지 마세요.**
+
+**② cron-job.org 에 알람 2개 만들기** (무료, https://cron-job.org)
+1. 가입하고 **CREATE CRONJOB** 을 눌러요.
+2. 아래처럼 적어요.
+
+| 칸 | 적을 내용 |
+|---|---|
+| URL | `https://api.github.com/repos/inwonc4524-code/cheongyak-bot/actions/workflows/bot.yml/dispatches` |
+| 시간 | 매일 **12시 29분** (두 번째 알람은 **19시 30분**) |
+| 시간대(Time zone) | `Asia/Seoul` |
+| Advanced → Request method | `POST` |
+| Advanced → Headers | `Authorization` = `Bearer 복사한토큰`<br>`Accept` = `application/vnd.github+json`<br>`X-GitHub-Api-Version` = `2022-11-28` |
+| Advanced → Request body | `{"ref":"main","inputs":{"test":"false","list_all":"false","backup":"true"}}` |
+
+3. 저장한 뒤 **TEST RUN** 을 눌러요. 결과가 **204** 이면 성공이에요.
+   GitHub **Actions** 탭에 새 실행이 하나 생겨요.
+   - 401 이 나오면 토큰이 틀렸어요. 404 가 나오면 주소나 토큰 권한(Actions 쓰기)을 확인해요.
+
+> 💡 `backup` 을 `true` 로 보내야 "이미 돌았으면 쉬기"가 작동해요.
+> `test` 를 빼먹으면 매번 🧪 연결 점검 알림이 와요. 꼭 `"false"` 로 적어요.
 
 ---
 
