@@ -1,30 +1,30 @@
 {
- "updated": "2026-12-17T18:12+09:00",
+ "updated": "2026-12-18T01:08+09:00",
  "alert_hours": 24,
  "sources": {
   "청약홈": {
-   "read": 24,
+   "read": 27,
    "ok": true,
    "status": "✅ 8건",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-12-17T18:12+09:00"
+   "last_good": "2026-12-18T01:08+09:00"
   },
   "LH청약플러스": {
-   "read": null,
-   "ok": false,
-   "status": "❌ RuntimeError: 서버 응답 없음 (3번 연속 실패) — 분양주택·공고중: ConnectTimeout",
+   "read": 43,
+   "ok": true,
+   "status": "✅ 7건",
    "zero_since": null,
-   "error_since": "2026-12-17T18:12+09:00",
-   "last_good": "2026-12-17T04:41+09:00"
+   "error_since": null,
+   "last_good": "2026-12-18T01:08+09:00"
   },
   "SH(서울주거포털)": {
-   "read": null,
-   "ok": false,
-   "status": "❌ RuntimeError: 페이지는 열렸는데 공고 표를 못 찾았어요 (받은 글자 수 4318)",
+   "read": 46,
+   "ok": true,
+   "status": "✅ 1건 (표 46줄 · 모집중 6줄)\n   모집중: 동작구 신혼부부(수요자맞춤형)주택 잔여세대 입 / 2026-2차 신내의료안심주택 잔여세대 입주자 / 자립준비청년 2026년 하반기 청년 매입임대주 / 2026년 제2차 보증금지원형 장기안심주택 입 / 2026년 영구",
    "zero_since": null,
-   "error_since": "2026-12-17T18:12+09:00",
-   "last_good": "2026-12-17T04:41+09:00"
+   "error_since": null,
+   "last_good": "2026-12-18T01:08+09:00"
   },
   "iH(인천도시공사)": {
    "read": 8,
@@ -32,15 +32,15 @@
    "status": "✅ 0건 (모집 글 0개 중 신혼부부용 0개, 주거나침반 iH 공고 8개 읽음) · 못 연 곳: www.ih.co.kr: ConnectTimeout",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-12-17T18:12+09:00"
+   "last_good": "2026-12-18T01:08+09:00"
   },
   "GH(경기주택도시공사)": {
-   "read": 13,
+   "read": 12,
    "ok": true,
-   "status": "✅ 5건 (공고 13개 중 지금·곧 접수하는 신혼부부용 5개)",
+   "status": "✅ 4건 (공고 12개 중 지금·곧 접수하는 신혼부부용 4개)",
    "zero_since": null,
    "error_since": null,
-   "last_good": "2026-12-17T18:12+09:00"
+   "last_good": "2026-12-18T01:08+09:00"
   }
  }
 }
